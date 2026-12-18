@@ -6,6 +6,7 @@ import { useBulkEstimate } from "@/hooks/use-bulk-estimate";
 import { BULK_FDV_PRESETS, BULK_POOL_PRESETS } from "@/lib/bulk-estimator";
 import { estimate, parsePoints } from "@/lib/estimator";
 import { featureFlags } from "@/lib/features";
+import BulkProgramNote from "@/components/bulk-program-note";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const share = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
@@ -60,6 +61,7 @@ export default function BulkCalculator() {
       </div>
 
       <section className="bk-method" aria-labelledby="bk-method-heading"><div><p className="bk-eyebrow">03 / METHODOLOGY</p><h2 id="bk-method-heading">Calculation method</h2></div><div><p className="bk-formula">Value = FDV × allocation % × (your AURA ÷ total AURA)</p><p>The 30–70M AURA pools and 30% starting allocation are community assumptions supplied for this calculator. The model assumes all eligible AURA shares one allocation proportionally. Final eligibility, campaign duration, category weights and conversion rules may differ.</p><p>Values are calculated directly, then rounded for display. No token supply is assumed. These scenarios do not establish a token launch, claimable allocation or guaranteed return. Project reference: <a href="https://www.bulk.trade/" target="_blank" rel="noopener noreferrer">BULK ↗</a>.</p></div></section>
+      <BulkProgramNote />
     </main><footer className="bk-footer"><span>BULK / UNOFFICIAL COMMUNITY TOOL</span><a href="https://www.bulk.trade/brand" target="_blank" rel="noopener noreferrer">Brand assets ↗</a></footer>
   </div></div>;
 }

@@ -85,6 +85,20 @@ test('RISEx awarded totals include Week 17 and exclude Week 18 at the exact boun
   assert.equal(report.total.summary.volume, '300');
 });
 
+test('latest announced Week 21 matches the live Week 22 calendar', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const epochs = risexEpochs(now, {label:'Week 22',from:Date.parse('2026-12-14T00:00:00Z'),to:Date.parse('2026-12-20T23:59:00Z'),distribution:Date.parse('2026-12-22T14:00:00Z')});
+  const awarded = epochs.find(epoch=>epoch.id===latestRisexDistribution.epochId);
+  assert.equal(awarded.label,`Week ${latestRisexDistribution.week}`);
+  assert.equal(awarded.status,'completed');
+  assert.equal(awarded.from,Date.parse('2026-12-07T00:00:00Z'));
+  assert.equal(awarded.to,Date.parse('2026-12-14T00:00:00Z'));
+  assert.ok(Date.parse(latestRisexDistribution.publishedAt)>=awarded.distribution);
+  assert.equal(epochs.at(-1).label,'Week 22');
+  assert.equal(epochs.at(-1).status,'in-progress');
+  assert.equal(isRisexScheduleCurrent(epochs,now),true);
+});
+
 test('Week 18 remains awarded after the API advances to Week 19', () => {
   const now = Date.parse('2026-11-26T10:00:00Z');
   const start = Date.parse('2026-11-16T00:00:00Z');
@@ -102,7 +116,7 @@ test('Week 18 remains awarded after the API advances to Week 19', () => {
       funding: { rows: [], status: 'complete', pages: 1, warnings: [] },
       portfolio: null, transfers: null, epoch, warnings: [],
     });
-    const week18 = report.epochs.find(item => item.id === latestRisexDistribution.epochId);
+    const week18 = report.epochs.find(item => item.from === start);
     assert.equal(week18.from, start);
     assert.equal(week18.to, end);
     assert.equal(week18.status, 'completed');

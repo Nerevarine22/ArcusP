@@ -10,8 +10,10 @@ export const TXFLOW_EPOCHS = {
   EPOCH_5: { label: "S1 · Epoch 5", start: "2026-11-09T00:00:00.000Z", end: "2026-11-16T00:00:00.000Z", dates: "9–15 November 2026", distribution: "2026-11-17", distributed: true },
   EPOCH_6: { label: "S1 · Epoch 6", start: "2026-11-16T00:00:00.000Z", end: "2026-11-23T00:00:00.000Z", dates: "16–22 November 2026", distribution: "2026-11-24", distributed: true },
   EPOCH_7: { label: "S1 · Epoch 7", start: "2026-11-23T00:00:00.000Z", end: "2026-11-30T00:00:00.000Z", dates: "23–29 November 2026", distribution: "2026-12-01", distributed: true },
+  EPOCH_8: { label: "S1 · Epoch 8", start: "2026-11-30T00:00:00.000Z", end: "2026-12-07T00:00:00.000Z", dates: "30 November – 6 December 2026", distribution: "2026-12-08", distributed: true },
+  EPOCH_9: { label: "S1 · Epoch 9", start: "2026-12-07T00:00:00.000Z", end: "2026-12-14T00:00:00.000Z", dates: "7–13 December 2026", distribution: "2026-12-15", distributed: true },
 };
-export const TXFLOW_PERIODS = { AWARDED: "Awarded epochs only", S1: "Season 1 · Epochs 1–7", S0: "S0 · Before 12 Oct 2026", EPOCH_1: "S1 · Epoch 1 · 12–18 Oct", EPOCH_2: "S1 · Epoch 2 · 19–25 Oct", EPOCH_3: "S1 · Epoch 3 · 26 Oct–1 Nov", EPOCH_4: "S1 · Epoch 4 · 2–8 Nov", EPOCH_5: "S1 · Epoch 5 · 9–15 Nov", EPOCH_6: "S1 · Epoch 6 · 16–22 Nov", EPOCH_7: "S1 · Epoch 7 · 23–29 Nov", ALLTIME: "All available history", "24H": "Last 24 hours", "7D": "Last 7 days", "30D": "Last 30 days", "90D": "Last 90 days" };
+export const TXFLOW_PERIODS = { AWARDED: "Awarded epochs only", S1: "Season 1 · Epochs 1–9", S0: "S0 · Before 12 Oct 2026", EPOCH_1: "S1 · Epoch 1 · 12–18 Oct", EPOCH_2: "S1 · Epoch 2 · 19–25 Oct", EPOCH_3: "S1 · Epoch 3 · 26 Oct–1 Nov", EPOCH_4: "S1 · Epoch 4 · 2–8 Nov", EPOCH_5: "S1 · Epoch 5 · 9–15 Nov", EPOCH_6: "S1 · Epoch 6 · 16–22 Nov", EPOCH_7: "S1 · Epoch 7 · 23–29 Nov", EPOCH_8: "S1 · Epoch 8 · 30 Nov–6 Dec", EPOCH_9: "S1 · Epoch 9 · 7–13 Dec", ALLTIME: "All available history", "24H": "Last 24 hours", "7D": "Last 7 days", "30D": "Last 30 days", "90D": "Last 90 days" };
 export type TxflowEpochId = keyof typeof TXFLOW_EPOCHS;
 export type TxflowReportEpochId = TxflowEpochId | `EPOCH_${number}`;
 export type TxflowPeriod = keyof typeof TXFLOW_PERIODS;

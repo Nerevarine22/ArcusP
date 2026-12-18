@@ -49,6 +49,7 @@ export default function VariationalCalculator() {
 
     <main>
       <section className="va-intro" aria-labelledby="va-title"><div><p className="va-eyebrow"><span />VARIATIONAL / POINTS CALCULATOR</p><h1 id="va-title">What could your Variational<br /><span>points be worth?</span></h1></div><span className="va-model-tag">32% Genesis allocation</span></section>
+      <p className="va-help va-distribution">Latest announced distribution: Week 53 · 150,000 points across 25,316 accounts · <time dateTime="2026-12-18T00:50:00Z">18 Dec 2026</time>. <a href="https://x.com/variational_io/status/2133726515519254944" target="_blank" rel="noopener noreferrer">Official announcement ↗</a> This weekly amount is separate from the assumed total points pool below.</p>
 
       <section className="va-summary" aria-labelledby="va-value-heading">
         <div className="va-summary-main"><p className="va-eyebrow">ALLOCATION ESTIMATE <span className="va-usd-tag">USD</span></p><h2 id="va-value-heading">Estimated value of your points</h2><strong className="va-value"><NumberTransition value={money(result?.value)} animate /></strong><p>{validFdv ? `${fdvLabel(fdv)} FDV` : "Set an FDV"}<span> / </span>{VARIATIONAL_ALLOCATION}% allocation<span> / </span>{validTotal ? `${number.format(total)} total points` : "Set a points pool"}</p></div>

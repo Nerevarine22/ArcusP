@@ -3,6 +3,7 @@ import { featureFlags } from "@/lib/features";
 import { latestRisexDistribution as distribution } from "@/lib/risex-distributions";
 
 const number = new Intl.NumberFormat("en-US");
+const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
 export default function RisexHeader({ tool }: { tool: "calculator" | "wallet" }) {
   return <>
@@ -24,7 +25,7 @@ export default function RisexHeader({ tool }: { tool: "calculator" | "wallet" })
       <div>
         <strong>Season {distribution.season} · Week {distribution.week} distributed</strong>
         <p>{number.format(distribution.points)} RISE Points across {number.format(distribution.accounts)} accounts.</p>
-        <p>Announced <time dateTime={distribution.publishedAt}>24 Nov 2026, 14:07 UTC</time>. Project-wide distribution; your points may differ.</p>
+        <p>Announced <time dateTime={distribution.publishedAt}>{date.format(new Date(distribution.publishedAt))} UTC</time>. Project-wide distribution; your points may differ.</p>
       </div>
       <a href={distribution.source} target="_blank" rel="noopener noreferrer">Official announcement ↗</a>
     </aside>

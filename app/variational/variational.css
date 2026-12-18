@@ -57,6 +57,7 @@
 .va-page .va-field input[aria-invalid=true] { border-color:#e68b8b; }
 .va-page .va-field input.va-points-input { font-size:24px; min-height:58px; color:#e9f3ff; border-color:#46658d; background:#142136; }
 .va-help,.va-error { margin-top:8px!important; font-size:10px; line-height:1.7; color:var(--va-muted); }
+.va-page .va-distribution { margin-bottom:20px; }
 .va-error { color:#f0a4a4; }
 .va-currency-input { position:relative; }
 .va-currency-input>span { position:absolute; top:12px; left:12px; color:var(--va-muted); }

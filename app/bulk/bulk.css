@@ -4,6 +4,7 @@
 .bk-page { --bk-paper:#1b1a14; --bk-ink:#f5f2e5; --bk-muted:#b1ab9b; --bk-line:#3c3930; --bk-accent:#e5ba78; min-height:100svh; background:var(--bk-paper); color:var(--bk-ink); font-family:'BULK Sans',Arial,sans-serif; font-size:14px; }
 .bk-page ::selection { background:#e5ba7840; color:#fffbed; }
 .bk-page :is(h1,h2,h3,p) { margin:0; }
+.bk-page .bk-program-note { margin-bottom:20px; }
 .bk-page :is(a,button,input):focus-visible { outline:2px solid var(--bk-accent); outline-offset:4px; }
 .bk-page button { font-family:inherit; color:inherit; }
 .bk-shell { max-width:1370px; padding:0 48px; margin:auto; }

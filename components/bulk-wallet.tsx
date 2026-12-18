@@ -1,4 +1,5 @@
 "use client";
+import BulkProgramNote from "@/components/bulk-program-note";
 import Link from "next/link";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useBulkWallet} from "@/hooks/use-bulk-wallet";
@@ -66,6 +67,7 @@ export default function BulkWallet(){
     <nav className="bw-tool-nav" aria-label="BULK tools"><Link href="/bulk">Points calculator</Link><Link href="/bulk/wallet" aria-current="page">Wallet analytics</Link></nav>
     <main>
       <section className="bk-intro bw-intro"><div><p className="bk-eyebrow">BULK / WALLET ANALYTICS</p><h1>Trading activity<br/><span>and weekly AURA</span></h1></div><p>Volume, execution costs and position duration.<br/><span>AURA is entered manually for each period.</span></p></section>
+      <BulkProgramNote />
       <section className="bk-panel bw-query" aria-labelledby="bw-query-title"><div className="bk-section-title"><p className="bk-eyebrow">01 / ACCOUNT LOOKUP</p><h2 id="bw-query-title">Analyze wallet activity</h2></div>
         <form onSubmit={analyze}><div className="bk-field"><label htmlFor="bw-address">Wallet or account address<span>SOLANA</span></label><input id="bw-address" value={settings.address} onChange={e=>editAddress(e.target.value)} maxLength={44} autoCapitalize="off" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby="bw-status"/></div><button className="bk-open bw-analyze" type="submit" disabled={loading||!ready}>{loading?"Loading activity…":"Analyze activity"}<span aria-hidden="true">↗</span></button></form>
         <p id="bw-status" className={error?"bk-error":"bk-help"} role={error?"alert":"status"}>{error||(loading?"Loading public BULK executions, funding and current positions…":"Read only. No wallet connection or signature. Includes this account and its isolated lanes; separate sub-accounts require their own address.")}</p>

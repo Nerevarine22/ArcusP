@@ -12,8 +12,10 @@ export const TXFLOW_EPOCHS = {
   EPOCH_7: { label: "S1 · Epoch 7", start: "2026-11-23T00:00:00.000Z", end: "2026-11-30T00:00:00.000Z", dates: "23–29 November 2026", distribution: "2026-12-01", distributed: true },
   EPOCH_8: { label: "S1 · Epoch 8", start: "2026-11-30T00:00:00.000Z", end: "2026-12-07T00:00:00.000Z", dates: "30 November – 6 December 2026", distribution: "2026-12-08", distributed: true },
   EPOCH_9: { label: "S1 · Epoch 9", start: "2026-12-07T00:00:00.000Z", end: "2026-12-14T00:00:00.000Z", dates: "7–13 December 2026", distribution: "2026-12-15", distributed: true },
+  // Distribution confirmed: https://x.com/TxFlow_L1/status/2135345670089560284
+  EPOCH_10: { label: "S1 · Epoch 10", start: "2026-12-14T00:00:00.000Z", end: "2026-12-21T00:00:00.000Z", dates: "14–20 December 2026", distribution: "2026-12-22", distributed: true },
 };
-export const TXFLOW_PERIODS = { AWARDED: "Awarded epochs only", S1: "Season 1 · Epochs 1–9", S0: "S0 · Before 12 Oct 2026", EPOCH_1: "S1 · Epoch 1 · 12–18 Oct", EPOCH_2: "S1 · Epoch 2 · 19–25 Oct", EPOCH_3: "S1 · Epoch 3 · 26 Oct–1 Nov", EPOCH_4: "S1 · Epoch 4 · 2–8 Nov", EPOCH_5: "S1 · Epoch 5 · 9–15 Nov", EPOCH_6: "S1 · Epoch 6 · 16–22 Nov", EPOCH_7: "S1 · Epoch 7 · 23–29 Nov", EPOCH_8: "S1 · Epoch 8 · 30 Nov–6 Dec", EPOCH_9: "S1 · Epoch 9 · 7–13 Dec", ALLTIME: "All available history", "24H": "Last 24 hours", "7D": "Last 7 days", "30D": "Last 30 days", "90D": "Last 90 days" };
+export const TXFLOW_PERIODS = { AWARDED: "Awarded epochs only", S1: "Season 1 · Epochs 1–10", S0: "S0 · Before 12 Oct 2026", EPOCH_1: "S1 · Epoch 1 · 12–18 Oct", EPOCH_2: "S1 · Epoch 2 · 19–25 Oct", EPOCH_3: "S1 · Epoch 3 · 26 Oct–1 Nov", EPOCH_4: "S1 · Epoch 4 · 2–8 Nov", EPOCH_5: "S1 · Epoch 5 · 9–15 Nov", EPOCH_6: "S1 · Epoch 6 · 16–22 Nov", EPOCH_7: "S1 · Epoch 7 · 23–29 Nov", EPOCH_8: "S1 · Epoch 8 · 30 Nov–6 Dec", EPOCH_9: "S1 · Epoch 9 · 7–13 Dec", EPOCH_10: "S1 · Epoch 10 · 14–20 Dec", ALLTIME: "All available history", "24H": "Last 24 hours", "7D": "Last 7 days", "30D": "Last 30 days", "90D": "Last 90 days" };
 export type TxflowEpochId = keyof typeof TXFLOW_EPOCHS;
 export type TxflowReportEpochId = TxflowEpochId | `EPOCH_${number}`;
 export type TxflowPeriod = keyof typeof TXFLOW_PERIODS;
@@ -117,7 +119,7 @@ export function parseTxflowWalletSettings(raw: string | null): TxflowWalletSetti
       if (/^0x[0-9a-f]{40}:(S0|EPOCH_[1-9]\d{0,3}|24H|7D|30D|90D)$/.test(key) && typeof value === "string" && value.length <= 100) points[key] = value;
     }
     if (saved.received && typeof saved.received === "object" && !Array.isArray(saved.received)) for (const [key, value] of Object.entries(saved.received).slice(-500)) {
-      if (/^0x[0-9a-f]{40}:(S0|EPOCH_1|EPOCH_2|EPOCH_3|EPOCH_4|EPOCH_5|EPOCH_6|EPOCH_7)$/.test(key) && typeof value === "boolean") received[key] = value;
+      if (/^0x[0-9a-f]{40}:(S0|EPOCH_[1-9]\d{0,3})$/.test(key) && Object.hasOwn(TXFLOW_EPOCHS, key.split(":")[1]) && typeof value === "boolean") received[key] = value;
     }
     return { address: typeof saved.address === "string" ? saved.address.slice(0, 42) : "", period: typeof saved.period === "string" && Object.hasOwn(TXFLOW_PERIODS, saved.period) ? saved.period : "AWARDED", points, received };
   } catch { return TXFLOW_WALLET_DEFAULTS; }

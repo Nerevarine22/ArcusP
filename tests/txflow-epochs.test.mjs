@@ -352,12 +352,13 @@ test('Epoch 7 is awarded on 1 December and retains matching points while Epoch 8
   assert.equal(saved.points[`${address}:EPOCH_7`],'70');assert.equal(saved.received[`${address}:EPOCH_7`],true);
 });
 
-test('December distributions include Epochs 8 and 9 while keeping current activity separate', () => {
+test('December distributions include Epochs 8 through 10 while keeping current activity separate', () => {
   const base = ['S0','EPOCH_1','EPOCH_2','EPOCH_3','EPOCH_4','EPOCH_5','EPOCH_6','EPOCH_7'];
   const address = '0x4c4e9818925a5bdaf5f50944ffbe9d297e58563b';
   for (const [id, drop, cutoff, previousIds, nextId] of [
     ['EPOCH_8', '2026-12-08T12:00:00Z', '2026-12-07T00:00:00Z', base, 'EPOCH_9'],
     ['EPOCH_9', '2026-12-15T12:00:00Z', '2026-12-14T00:00:00Z', [...base,'EPOCH_8'], 'EPOCH_10'],
+    ['EPOCH_10', '2026-12-22T12:05:00Z', '2026-12-21T00:00:00Z', [...base,'EPOCH_8','EPOCH_9'], 'EPOCH_11'],
   ]) {
     const now = at(drop), end = at(cutoff), ids = [...previousIds,id];
     assert.deepEqual(txflowAwardedEpochs(undefined, now), ids);
@@ -373,10 +374,15 @@ test('December distributions include Epochs 8 and 9 while keeping current activi
     assert.equal(currentEpoch.id,nextId);
     assert.equal(currentEpoch.summary.volume,'100');
     assert.deepEqual(txflowReportEpochs({epochs,pendingEpochs:[],currentEpoch}).map(row=>row.id),[...ids,nextId]);
-    const saved = parseTxflowWalletSettings(JSON.stringify({address,period:id,points:{[`${address}:EPOCH_7`]:'70',[`${address}:${id}`]:'90'}}));
+    const saved = parseTxflowWalletSettings(JSON.stringify({address,period:id,points:{[`${address}:EPOCH_7`]:'70',[`${address}:${id}`]:'90'},received:{[`${address}:${id}`]:true,[`${address}:EPOCH_999`]:true}}));
     assert.equal(saved.period,id);
     assert.equal(saved.points[`${address}:EPOCH_7`],'70');
     assert.equal(saved.points[`${address}:${id}`],'90');
+    assert.equal(saved.received[`${address}:${id}`],true);
+    assert.equal(saved.received[`${address}:EPOCH_999`],undefined);
   }
   assert.equal(txflowCurrentEpoch(at('2026-12-18T12:00:00Z')).id,'EPOCH_10');
+  const current = txflowCurrentEpoch(at('2026-12-22T12:05:00Z'));
+  assert.equal(current.id,'EPOCH_11');
+  assert.equal(current.range.from + 7*86400000 - 1,1798415999999);
 });

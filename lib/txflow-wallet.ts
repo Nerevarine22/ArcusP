@@ -231,7 +231,7 @@ export function normalizeTxFunding(value: unknown): TxFunding {
   return { key: `${market}:${time}:${String(row.szi ?? "")}`, market, time, amount: valueUsd };
 }
 
-export async function collectTxHistory<T extends { key: string; time: number }>(fetchPage: (offset: number, endTimeMs: number) => Promise<unknown>, normalize: (row: unknown) => T, options: { from: number | null; to: number; limit: number; maxPages: number }): Promise<TxScan<T>> {
+export async function collectTxHistory<T extends { key: string; time: number }>(fetchPage: (offset: number, endTimeMs: number) => Promise<unknown>, normalize: (row: unknown) => T, options: { from: number | null; to: number; limit: number; maxPages: number; windowLimit?: number }): Promise<TxScan<T>> {
   const rows: T[] = [], seen = new Map<string, string>(); let pages = 0, offset = 0, expectedTotal: number | null = null;
   let endTimeMs = options.to, oldest = options.to, timePagination = false, newestFirst = true;
   const windowKeys = new Set<string>();
@@ -260,7 +260,10 @@ export async function collectTxHistory<T extends { key: string; time: number }>(
       }
       if (!page.hasMore) {
         if (expectedTotal !== null && expectedTotal !== windowKeys.size) return finish("partial", "The indexed history count does not match the rows returned. Refresh to reconcile it.");
-        return finish("complete");
+        // A capped fills window can report hasMore=false while older executions still exist.
+        if (!options.windowLimit || windowKeys.size < options.windowLimit) return finish("complete");
+        if (oldest >= endTimeMs) return finish("partial", "The fill window is full at a shared timestamp.");
+        timePagination = true;
       }
       if (!page.data.length) return finish("partial", "TxFlow returned an empty history page while reporting more records.");
       if (!added) timePagination = true;

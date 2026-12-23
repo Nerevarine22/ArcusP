@@ -19,7 +19,10 @@
 .hub-symbol { display:grid; place-items:center; width:37px; height:37px; margin-right:2px; border:1px solid var(--line); border-radius:10px; background:var(--hub-panel); }
 .hub-brand-dot { margin-left:-10px; color:var(--muted); }
 .hub-header-actions { display:flex; align-items:center; gap:25px; }
-.hub-community { color:var(--muted); font-size:11px; }
+.hub-wrapped { display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px; }
+.hub-wrapped:hover { text-decoration:underline; text-underline-offset:4px; }
+.hub-wrapped svg { width:15px; }
+@media(max-width:440px) { .hub-header,.hub-header-actions{gap:10px}.hub-wrapped{font-size:10px}.hub-wrapped svg{display:none} }
 .project-hub .theme-toggle { border-radius:50%; width:37px; height:37px; color:var(--text); border-color:var(--line); background:transparent; }
 .project-hub .theme-toggle:hover { background:var(--hub-soft); }
 .hub-intro { display:flex; align-items:flex-end; justify-content:space-between; padding:62px 0 50px; gap:28px; }
@@ -102,10 +105,10 @@
 @media(max-width:800px) {
   .hub-shell{padding:0 24px}.hub-header{min-height:85px}.hub-intro h1{font-size:63px}.hub-exchange-count{padding-left:22px;gap:13px}.hub-exchange-count>span:first-child{font-size:42px}.hub-exchange-count>span:last-child{font-size:7px}
   .hub-project-grid{grid-template-columns:1fr;gap:17px}.hub-project{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hub-project-cover{height:229px}.hub-cover-link:focus-visible{border-radius:18px 0 0 18px}
-  .hub-project-body{padding:18px 24px 0}.hub-tool-links a{font-size:12px;min-height:60px}.hub-tool-links{min-height:120px}.hub-external{min-height:60px}.hub-community{font-size:10px}.hub-list-heading>span{display:none}.hub-footer{margin-top:37px}
+  .hub-project-body{padding:18px 24px 0}.hub-tool-links a{font-size:12px;min-height:60px}.hub-tool-links{min-height:120px}.hub-external{min-height:60px}.hub-list-heading>span{display:none}.hub-footer{margin-top:37px}
 }
 @media(max-width:540px) {
-  .hub-shell{padding:0 20px}.hub-header{min-height:77px}.hub-brand{font-size:19px;gap:9px}.hub-symbol{width:33px;height:33px;border-radius:9px}.hub-community{display:none}
+  .hub-shell{padding:0 20px}.hub-header{min-height:77px}.hub-brand{font-size:19px;gap:9px}.hub-symbol{width:33px;height:33px;border-radius:9px}
   .hub-intro{padding:38px 0 31px;gap:15px}.hub-intro h1{font-size:53px;letter-spacing:-2.8px}.hub-eyebrow{font-size:7px;letter-spacing:1.2px;margin-bottom:19px;gap:7px}.hub-exchange-count{display:none}.hub-list-heading{padding-bottom:14px}.hub-list-heading h2{font-size:11px}
   .hub-project{display:flex;border-radius:16px}.hub-project-cover{height:191px}.hub-project-top{left:23px;right:23px;top:21px}.hub-project-cover h3{left:23px;bottom:24px}.hub-project-cover h3 img{width:164px}.hub-project-txflow .hub-project-cover h3 img{width:158px}.hub-project-extended .hub-project-cover h3 img{width:164px}
   .hub-cover-arrow{right:24px;bottom:31px;width:31px;height:31px}.hub-cover-link:focus-visible{border-radius:15px 15px 0 0}.hub-project-body{padding:8px 23px 0}.hub-tool-links{min-height:0;margin-bottom:4px}.hub-tool-links a{min-height:53px}.hub-external{min-height:49px}

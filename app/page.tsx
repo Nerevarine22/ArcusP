@@ -38,7 +38,10 @@ export default async function Page() {
   return <div className="project-hub"><div className="hub-shell">
     <header className="hub-header">
       <Link href="/" className="hub-brand" aria-label="Perp tools — project selection"><span className="hub-symbol" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M4 16v4m8-10v10m8-16v16M3 10l7-5 5 2 6-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>Perp tools<span className="hub-brand-dot" aria-hidden="true">.</span></Link>
-      <div className="hub-header-actions"><span className="hub-community">Independent. Community built.</span><ThemeToggle initialTheme={initialTheme} /></div>
+      <div className="hub-header-actions">
+        <Link className="hub-wrapped" href="/wrapped">Farm Wrapped 2026 <Arrow diagonal /></Link>
+        <ThemeToggle initialTheme={initialTheme} />
+      </div>
     </header>
     <main>
       <section className="hub-intro" aria-labelledby="hub-heading">

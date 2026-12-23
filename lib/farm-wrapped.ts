@@ -1,0 +1,225 @@
+import { isBulkAddress } from "./bulk-wallet";
+import { parsePoints } from "./estimator";
+import { isRisexWallet } from "./risex-points";
+import { txAtoms, txUsd, type TxScan } from "./txflow-wallet";
+
+export const WRAPPED_START = Date.UTC(2026, 0, 1);
+export const WRAPPED_END = Date.UTC(2027, 0, 1);
+const dayMs = 86_400_000;
+
+export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "extended", "variational"] as const;
+export type WrappedProject = typeof wrappedProjects[number];
+export type CardId = "all" | WrappedProject;
+export const projectNames: Record<CardId, string> = {
+  all: "All projects", arcus: "Arcus", txflow: "TxFlow", risex: "RISEx",
+  entropy: "Entropy", bulk: "BULK", extended: "Extended", variational: "Variational",
+};
+
+export type ManualPoints = Partial<Record<WrappedProject, number>>;
+
+export function pointUnit(id: WrappedProject) {
+  return id === "bulk" ? "AURA" : id === "extended" ? "Xpoints" : "points";
+}
+
+// An empty field uses the source data. An explicit zero is a user's project total.
+export function parseWrappedPoints(input: string) {
+  const value = input.trim();
+  if (!value) return undefined;
+  if (!/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/.test(value) || value.replace(/[.,]/, "").length > 15) return null;
+  return parsePoints(value);
+}
+
+export function normalizeWallet(value: string) {
+  if (isRisexWallet(value)) return value.toLowerCase();
+  return isBulkAddress(value) ? value : null;
+}
+
+export function parseWallets(input: string) {
+  const wallets = new Set<string>();
+  const invalid: number[] = [];
+  let duplicates = 0;
+  input.split(/[\s,;]+/).filter(Boolean).forEach((word, index) => {
+    const wallet = normalizeWallet(word);
+    if (!wallet) invalid.push(index + 1);
+    else if (wallets.has(wallet)) duplicates++;
+    else wallets.add(wallet);
+  });
+  return { wallets: [...wallets], invalid, duplicates };
+}
+
+export function acceptsWallet(project: WrappedProject, wallet: string) {
+  if (project === "variational") return false;
+  return project === "bulk" ? isBulkAddress(wallet) : isRisexWallet(wallet);
+}
+
+export type ManualProject = "extended" | "variational";
+export type TokenVolume = { token: string; volume: string };
+type TradingEntry = { feesPaid?: string; tokens: TokenVolume[] };
+export type ManualTrading = Partial<Record<ManualProject, TradingEntry>>;
+
+// Only merge different quote conventions for the same base ticker. Keep contract
+// multipliers and distinct assets (e.g. 1000PEPE and PEPE) separate.
+export function wrappedToken(market: string) {
+  const name = market.trim().toUpperCase().replace(/^IO:/, "")
+    .replace(/[-/_ ]PERP(?:ETUAL)?$/, "").replace(/[-/_ ]USD[CT]?$/, "");
+  return /^[A-Z0-9][A-Z0-9_.-]{0,23}$/.test(name) && !/^(?:\d+|UNDEFINED|NULL|UNKNOWN)$/.test(name) ? name : "";
+}
+
+export function parseTradingInput(fees: string, rows: TokenVolume[]) {
+  const feesPaid = parseWrappedPoints(fees);
+  const tokens: TokenVolume[] = [];
+  let error = feesPaid === null ? "Enter a fee of zero or greater." : "";
+  for (const row of rows) {
+    if (!row.token.trim() && !row.volume.trim()) continue;
+    const token = wrappedToken(row.token);
+    const volume = parseWrappedPoints(row.volume);
+    if (row.token.trim() && !token) error = "Enter a valid ticker such as BTC.";
+    else if (!volume) error = "Enter a positive volume for each token.";
+    else tokens.push({ token, volume: String(volume) });
+  }
+  const value = !error && (feesPaid != null || tokens.length)
+    ? { feesPaid: feesPaid == null ? undefined : String(feesPaid), tokens }
+    : undefined;
+  return { value, error };
+}
+
+type TradingDay = { day: number; volume: string; fills: number };
+export type WrappedScan = {
+  project: WrappedProject;
+  status: TxScan<unknown>["status"];
+  days: TradingDay[];
+  feesPaid?: string;
+  tokens?: TokenVolume[];
+  points?: number;
+};
+
+export type WrappedFill = { time: number; notional: string; fee: string; feeToken: string; market: string };
+
+function addVolume(totals: Map<string, bigint>, token: string, volume: bigint) {
+  totals.set(token, (totals.get(token) ?? BigInt(0)) + volume);
+}
+
+// Only daily totals, gross USD fees and aggregate volume per token leave the server.
+export function tradingActivity(
+  project: WrappedProject, fills: WrappedFill[], now: number, status: WrappedScan["status"],
+): WrappedScan {
+  const totals = new Map<number, { volume: bigint; fills: number }>();
+  const markets = new Map<string, bigint>();
+  let paid = BigInt(0), knownFee = false;
+  for (const { time, notional, fee, feeToken, market } of fills) {
+    if (time < WRAPPED_START || time >= WRAPPED_END || time > now) continue;
+    const day = Math.floor((time - WRAPPED_START) / dayMs);
+    const total = totals.get(day) ?? { volume: BigInt(0), fills: 0 };
+    const volume = txAtoms(notional);
+    total.volume += volume;
+    total.fills++;
+    totals.set(day, total);
+    const token = wrappedToken(market);
+    if (token) addVolume(markets, token, volume);
+    else status = "partial";
+    const cost = txAtoms(fee);
+    if (cost <= BigInt(0) || /^(USD|USDC)$/i.test(feeToken.trim())) {
+      knownFee = true;
+      if (cost > BigInt(0)) paid += cost;
+    } else status = "partial";
+  }
+  return {
+    project, status,
+    days: [...totals].map(([day, total]) => ({ day, volume: txUsd(total.volume), fills: total.fills })),
+    feesPaid: knownFee ? txUsd(paid) : undefined,
+    tokens: [...markets].map(([token, volume]) => ({ token, volume: txUsd(volume) })),
+  };
+}
+
+export type WrappedStats = {
+  volume: string;
+  feesPaid: string | null;
+  favoriteToken: string | null;
+  manualTrading: boolean;
+  fills: number;
+  days: number;
+  streak: number;
+  peakMonth: string;
+  wallets: number;
+  partial: boolean;
+};
+export type ProjectStats = WrappedStats & { id: WrappedProject; points?: number; manualPoints?: number };
+export type WrappedReport = { total: WrappedStats; projects: ProjectStats[] };
+
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+
+function summarize(scans: WrappedScan[], wallets: number, entries: TradingEntry[]): WrappedStats {
+  const days = new Set<number>();
+  const months = Array<bigint>(12).fill(BigInt(0));
+  const volumes = new Map<string, bigint>();
+  let fees: bigint | null = null, manualVolume = BigInt(0);
+  for (const data of [...scans, ...entries]) {
+    if (data.feesPaid !== undefined) fees = (fees ?? BigInt(0)) + txAtoms(data.feesPaid);
+    for (const row of data.tokens ?? []) {
+      const volume = txAtoms(row.volume);
+      if (!("days" in data)) manualVolume += volume;
+      if (row.token) addVolume(volumes, row.token, volume);
+    }
+  }
+  let favoriteToken: string | null = null, topVolume = BigInt(0);
+  for (const [token, volume] of volumes) {
+    if (volume > topVolume || (volume === topVolume && favoriteToken && token < favoriteToken)) {
+      topVolume = volume;
+      favoriteToken = token;
+    }
+  }
+  let fills = 0;
+  for (const scan of scans) {
+    for (const row of scan.days) {
+      const month = new Date(WRAPPED_START + row.day * dayMs).getUTCMonth();
+      months[month] += txAtoms(row.volume);
+      days.add(row.day);
+      fills += row.fills;
+    }
+  }
+  let streak = 0, run = 0;
+  for (const day of [...days].sort((a, b) => a - b)) {
+    run = days.has(day - 1) ? run + 1 : 1;
+    streak = Math.max(streak, run);
+  }
+  const peak = months.reduce((best, value, index) => value > months[best] ? index : best, 0);
+  return {
+    volume: txUsd(months.reduce((sum, amount) => sum + amount, manualVolume)), fills, days: days.size,
+    feesPaid: fees === null ? null : txUsd(fees), favoriteToken, manualTrading: entries.length > 0,
+    streak, peakMonth: fills ? monthName.format(Date.UTC(2026, peak, 1)) : "—",
+    wallets, partial: scans.some(scan => scan.status !== "complete")
+      || entries.some(entry => entry.tokens.some(row => !row.token) || !entry.tokens.length || entry.feesPaid === undefined),
+  };
+}
+
+export type WalletScan = { wallet: string; scan: WrappedScan };
+
+export function buildWrappedReport(
+  results: WalletScan[], points: ManualPoints = {}, selected: readonly WrappedProject[] = wrappedProjects,
+  trading: ManualTrading = {},
+): WrappedReport {
+  const active = new Set<string>();
+  const scans: WrappedScan[] = [];
+  const manual: TradingEntry[] = [];
+  const projects: ProjectStats[] = [];
+  for (const id of wrappedProjects) {
+    if (!selected.includes(id)) continue;
+    const byWallet = new Map<string, WrappedScan>();
+    for (const { wallet, scan } of results) {
+      if (scan.project === id) byWallet.set(isRisexWallet(wallet) ? wallet.toLowerCase() : wallet, scan);
+    }
+    scans.push(...byWallet.values());
+    const participants = [...byWallet].filter(([, scan]) => scan.days.length || (scan.points ?? 0) > 0);
+    const manualPoints = points[id];
+    const extra = (id === "extended" || id === "variational") && !byWallet.size ? trading[id] : undefined;
+    if (extra) manual.push(extra);
+    if (!participants.length && manualPoints === undefined && !extra) continue;
+    for (const [wallet] of participants) active.add(wallet);
+    const rewards = [...byWallet.values()].flatMap(scan => scan.points === undefined ? [] : [scan.points]);
+    projects.push({
+      id, ...summarize([...byWallet.values()], participants.length, extra ? [extra] : []), manualPoints,
+      points: rewards.length ? Number(rewards.reduce((a, b) => a + b, 0).toPrecision(15)) : undefined,
+    });
+  }
+  return { total: summarize(scans, active.size, manual), projects };
+}

@@ -1,5 +1,68 @@
 # Perp tools
 
+## Farm Wrapped 2026
+
+Open [Farm Wrapped](https://arcus-point-calc.vercel.app/wrapped) from the project
+chooser or run `npm run dev` and visit [the local page](http://127.0.0.1:3000/wrapped).
+The carousel shows labeled samples until cards are generated.
+
+Paste public addresses separated by whitespace, commas or semicolons. EVM addresses
+are checked on selected projects among Arcus, TxFlow, RISEx and Entropy.
+BULK uses Solana addresses. Repeated EVM addresses count once regardless of case.
+Solana addresses are case-sensitive. Each project receives only compatible addresses
+through `POST /api/wrapped`. Wrapped keeps the scans in page memory and skips research
+collection. No wallet connection or signature is needed.
+
+Trading cards count fills from 1 January 2026 UTC through the scan time or the end of
+2026, whichever comes first. Volume sums executed size times price. Each UTC date
+with a fill contributes one active day across all included wallets. Arcus covers
+subaccounts 0–9 and Entropy covers Hyperliquid `io:` markets. Incomplete history
+is marked on the affected cards. Fees paid are positive execution charges in USD
+and USDC before rebates. Funding is excluded. Other fee currencies and unknown
+tickers are skipped and marked as partial data. The favorite token is the base
+symbol with the highest combined USD volume. Equal totals use alphabetical order.
+Market variants such as BTC-USD and BTC/USDC share a total across all included
+wallets and projects. Each fill contributes once.
+
+Use **Add points** before or after a scan to enter a total per selected project
+across all wallets. Points alone also work without addresses. Manual totals stay
+in page memory and can be edited without another API request. Zero is displayed
+explicitly. Clear a field to remove its manual value. Use a dot or comma for
+decimals and omit digit grouping. Points, BULK AURA and Extended Xpoints appear
+on each project card and in the optional summary breakdown.
+
+Use **Manual trades** for [Variational Omni](https://omni.variational.io/) and
+Extended on the public site. Enter 2026 fees once and add volume by ticker,
+or enter a single total with an empty ticker. Unassigned volume contributes
+only to volume totals. The manual form never sends data to an exchange.
+Fills, days, streaks and peak months come from dated executions only.
+
+The browser renders one summary and one card per project with activity or points.
+The summary shows total trading volume and the logo of every included project.
+Select **Breakdown** to include project details in the preview, PNG and ZIP.
+Reports without volume show the breakdown automatically.
+Use **Download PNG** below the card or in the enlarged preview to save the
+current 1080 × 1350 image. **Download ZIP** saves all sample cards, with
+`sample-` in each filename. Generated reports have **Copy image** and
+**Download all cards (.zip)** for the full set.
+Cards and filenames omit wallet addresses.
+
+### Optional Extended connection for local development
+
+[Extended's API](https://api.docs.extended.exchange/) requires authentication
+for trade history and rewards. To enable it locally, set
+`WRAPPED_EXTENDED_KEYS` in `.env.local` to a JSON object mapping each EVM wallet
+to its array of read-only API keys, one per trading subaccount. See
+[`.env.example`](.env.example). Production builds ignore this mapping.
+Keep the dev server local. Anyone with access to the local route and a mapped
+address can read that wallet's aggregate activity. Never include signing keys.
+
+The server queries only configured wallets, paginates perpetual trades per
+subaccount, and reads the client's rewards once per wallet, using the first key.
+It sums Xpoints for epochs ending in 2026 through the scan time. A manual
+Xpoints total overrides the fetched value. Clearing it restores the fetched
+total. Only included subaccounts contribute to trade totals.
+
 ## Variational premarket valuation
 
 The first FDV scenario on `/variational` uses the public Lighter VARIATIONAL

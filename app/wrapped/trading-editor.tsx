@@ -54,7 +54,7 @@ export function TradingEditor({ projects, trading, apply, close }: {
     }}>
       <button type="button" className={styles.close} aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       <h2 id="trading-title">Manual trading data</h2>
-      <p>Enter 2026 fees and volume by token across all wallets. The highest volume determines your favorite. For a single total, leave the token blank.</p>
+      <p>Enter 2026 fees and volume across all wallets. Leave the token blank for a single volume total.</p>
       {fields.map(entry => entry.field)}
       <div className={styles.pointActions}>
         <button type="button" onClick={() => setDraft({})}>Clear all</button>

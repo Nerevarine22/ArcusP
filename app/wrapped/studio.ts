@@ -1,5 +1,5 @@
 import { projectNames, type CardId, type ProjectStats, type WrappedStats } from "@/lib/farm-wrapped";
-import { type Logo, feeLabel, hasVolume, marketRows, pointLabel, volumeLabel } from "./card-format";
+import { type Logo, breakdownColumns, cardHeight, cardTitle, feeLabel, hasVolume, marketRows, pointLabel, volumeLabel } from "./card-format";
 
 // Each project has its own light, shadow and curve profile. All artwork is
 // deterministic so a second render for the ZIP matches the preview.
@@ -19,16 +19,16 @@ function illuminate(ctx: CanvasRenderingContext2D, id: CardId, placement: "large
   const [light, tint, base, shape] = themes[id];
   const overview = id === "all";
   const x = overview ? 1040 : placement === "right" ? 789 : 540;
-  const y = overview ? 269 : placement === "large" ? 810 : 638;
+  const y = overview ? 356 : placement === "large" ? 1310 : 965;
   function glow(cx: number, cy: number, radius: number, color: string) {
     const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
     gradient.addColorStop(0, color);
     gradient.addColorStop(1, color.slice(0, 7) + "00");
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 1080, 1350);
+    ctx.fillRect(0, 0, 1080, cardHeight);
   }
   ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, 1080, cardHeight);
   glow(1060, -80, 850, tint + "52");
   glow(x, y, 590, tint + "93");
   glow(100, 1540, 555, tint + "23");
@@ -62,7 +62,7 @@ function illuminate(ctx: CanvasRenderingContext2D, id: CardId, placement: "large
     veil.addColorStop(0, base + "00");
     veil.addColorStop(1, base + "f2");
     ctx.fillStyle = veil;
-    ctx.fillRect(0, 0, 1080, 1350);
+    ctx.fillRect(0, 0, 1080, cardHeight);
     return;
   }
 
@@ -136,11 +136,12 @@ export function drawStudio(
     text(value, x, y + size * 0.74 + 24, size, color, width);
   }
   const year = "2026";
+  if (note) text(note, 1014, 174, 29, muted, 800, "right", 500, 0);
   if (overview) {
-    text("Farm Wrapped", 64, 86, 53);
+    text(cardTitle, 64, 86, 53);
     text(year, 1014, 86, 53, accent, 190, "right");
-    if (onlyPoints) {
-      text("Points by project", 66, 212, 46, muted, 900, "left", 500);
+    if (!volume && stats.feesPaid === null) {
+      text(onlyPoints ? "Points by project" : "Project totals", 66, 212, 46, muted, 900, "left", 500);
       hero(items.length + (items.length === 1 ? " project" : " projects"), 346, 148);
     } else {
       text(volume ? "Total trading volume" : "Total fees paid", 66, 190, 40, muted, 860, "left", 500);
@@ -154,8 +155,8 @@ export function drawStudio(
     }
 
     if (items.length <= 3) {
-      const step = items.length === 2 ? 294 : 211;
-      const start = items.length === 2 ? 604 : 570;
+      const step = items.length === 2 ? 490 : 359;
+      const start = items.length === 2 ? 838 : 785;
       items.forEach((item, index) => {
         const y = start + index * step;
         rule(y);
@@ -166,66 +167,57 @@ export function drawStudio(
         text(pointLabel(item), 1014, center, onlyPoints ? 59 : 46, colors[item.id], 418, "right");
         if (!onlyPoints) {
           const top = y + step * 0.55;
-          metric("Volume", hasVolume(item) ? volumeLabel(item.volume, true) : "—", 66, top, 44, 295);
-          metric("Fees paid", feeLabel(item.feesPaid), 394, top, 44, 280);
-          metric("Favorite token", item.favoriteToken || "—", 713, top, 44, 301);
+          const fields = breakdownColumns(items, stats).filter(col => col.title !== "Points");
+          const width = 960 / fields.length;
+          fields.forEach(({ title, format }, i) => metric(title, format(item), 66 + width * i, top, 44, width - 14));
         }
       });
     } else {
-      const rowHeight = Math.min(132, 562 / items.length);
-      const top = 1196 - items.length * rowHeight;
-      const hasPoints = items.some(item => pointLabel(item));
-      const columns: [string, number, number, (item: ProjectStats) => string][] = [];
-      if (volume) columns.push(["Volume", hasPoints ? 444 : 539, hasPoints ? 139 : 180,
-        item => hasVolume(item) ? volumeLabel(item.volume, true) : "—"]);
-      if (stats.feesPaid !== null) columns.push(["Fees paid", volume ? hasPoints ? 607 : 780 : 650, 155, item => feeLabel(item.feesPaid)]);
-      if (volume) columns.push(["Favorite", hasPoints ? 767 : 1014, 144, item => item.favoriteToken || "—"]);
-      if (hasPoints) columns.push(["Points", 1014, volume ? 228 : 345, item => pointLabel(item) || "—"]);
+      const rowHeight = Math.min(256, 1160 / items.length);
+      const top = 1890 - items.length * rowHeight;
+      const columns = breakdownColumns(items, stats);
       text("Project", 66, top - 40, 30, muted, 220, "left", 500);
-      for (const [name, edge, width] of columns) text(name, edge, top - 40, 30, muted, width, "right", 500);
+      for (const { title, edge, width } of columns) text(title, edge, top - 40, 30, muted, width, "right", 500);
       items.forEach((item, index) => {
         const y = top + (index + 0.5) * rowHeight;
-        const large = !volume && stats.feesPaid === null;
+        const large = onlyPoints;
         rule(top + index * rowHeight, index ? "19" : "4c");
         const size = large ? 58 : 48;
         logo(index, 66 + size / 2, y, size);
         text(projectNames[item.id], 66 + size + 13, y, large ? 42 : 32, white, large ? 416 : 167);
-        for (const [label, edge, width, value] of columns) {
-          text(value(item), edge, y, large ? 43 : 32, label === "Points" ? colors[item.id] : white, width, "right");
+        for (const { title, edge, width, format } of columns) {
+          const color = title === "Points" ? colors[item.id] : white;
+          text(format(item), edge, y, large ? 43 : 32, color, width, "right");
         }
       });
     }
   } else {
     logo(0, 100, 98, 68);
     text(projectNames[project.id], 151, 99, 53, white, 442);
-    text("Farm Wrapped", 901, 99, 33, muted, 244, "right", 500);
+    text(cardTitle, 901, 99, 33, muted, 244, "right", 500);
     text(year, 1014, 99, 35, accent, 99, "right");
-    const mainLabel = volume ? id === "all" || project.hyperliquidVolumes ? "Total trading volume" : "Trading volume" : onlyPoints ? "Project total" : "Fees paid";
-    text(mainLabel, 66, 226, 43, muted, 820, "left", 500);
-    hero(volume ? volumeLabel(stats.volume) : onlyPoints ? reward : feeLabel(stats.feesPaid), 353, 163);
+    const mainLabel = volume ? id === "all" || project.hyperliquidVolumes ? "Total trading volume" : "Trading volume"
+      : onlyPoints ? "Project total" : "Fees paid";
+    text(mainLabel, 66, 328, 43, muted, 820, "left", 500);
+    hero(volume ? volumeLabel(stats.volume) : onlyPoints ? reward || "—" : feeLabel(stats.feesPaid), 487, 163);
     if (!onlyPoints && reward) {
       const [value, ...words] = reward.split(" ");
       const unit = words.join(" ");
-      text(unit === "points" ? "Points" : unit === "point" ? "Point" : unit, 66, 518, 40, muted, 453, "left", 500);
-      text(value, 64, 603, 88, accent, 480);
+      text(unit === "points" ? "Points" : unit === "point" ? "Point" : unit, 66, 783, 40, muted, 453, "left", 500);
+      text(value, 64, 892, 88, accent, 480);
     }
     if (volume) {
-      marketRows(project).forEach(({ name, value }, index) => metric(name, value, 66 + index * 320, 732, 50, 290, accent));
-      const y = stats.fills ? 892 : 961;
-      metric("Fees paid", feeLabel(stats.feesPaid), 66, y, 83, 460);
-      metric("Favorite token", stats.favoriteToken || "—", 563, y, 83, 444, accent);
+      marketRows(project).forEach(({ name, value }, index) => metric(name, value, 66 + index * 320, 1252, 50, 290, accent));
+      const y = stats.fills ? 1504 : 1670;
+      metric("Fees paid", feeLabel(stats.feesPaid), 66, y, 60, 450);
+      metric("Favorite token", stats.favoriteToken || "—", 555, y, 60, 459, accent);
       if (stats.fills) {
-        rule(1054);
-        metric("Fills", integer.format(stats.fills), 66, 1109, 52, 188);
-        metric("Active days", String(stats.days), 272, 1109, 52, 210);
-        metric("Longest streak", stats.streak + (stats.streak === 1 ? " day" : " days"), 501, 1109, 52, 237);
-        metric("Peak month", stats.peakMonth, 763, 1109, 52, 251);
+        rule(1695);
+        metric("Fills", integer.format(stats.fills), 66, 1810, 52, 188);
+        metric("Active days", String(stats.days), 272, 1810, 52, 210);
+        metric("Longest streak", stats.streak + (stats.streak === 1 ? " day" : " days"), 501, 1810, 52, 237);
+        metric("Peak month", stats.peakMonth, 763, 1810, 52, 251);
       }
     }
   }
-  rule(1239);
-  ctx.fillStyle = light;
-  [14, 25, 36].forEach((h, i) => ctx.fillRect(66 + i * 13, 1309 - h, 8, h));
-  text("Perp tools", 115, 1294, 34, white, 230);
-  text(note, 1014, 1294, 29, muted, 687, "right", 500, 0);
 }

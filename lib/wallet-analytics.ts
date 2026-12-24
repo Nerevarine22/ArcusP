@@ -5,7 +5,7 @@ import { parse } from "lossless-json";
 export type WalletFill = {
   tradeId: string; subaccount: number; market: string; side: "BUY" | "SELL"; role: "MAKER" | "TAKER";
   size: string; price: string; feeUsd: string; notionalUsd: string; createdAtMicros: number; createdAt: string;
-  sequenceNumber?: string; positionEffect?: string; marketId?: string;
+  sequenceNumber?: string; positionEffect?: string; marketId?: string; closedPnl?: string;
 };
 export type FillSummary = {
   fillCount: number; volumeUsd: string; feesPaidUsd: string; rebatesUsd: string; netFeesUsd: string;
@@ -64,10 +64,14 @@ export function normalizeFill(value: unknown, address: string, subaccount: numbe
   if (fill.accountIndex !== undefined && Number(fill.accountIndex) !== subaccount) throw new Error("Arcus returned fills for a different subaccount.");
   const timestamp = Number(fill.createdAt);
   if (!Number.isSafeInteger(timestamp) || timestamp < 1e14) throw new Error("Invalid fill timestamp.");
-  if (typeof fill.tradeId !== "string" || !fill.tradeId || (fill.side !== "BUY" && fill.side !== "SELL") || (fill.role !== "MAKER" && fill.role !== "TAKER")) throw new Error("Invalid fill metadata.");
+  // An engine liquidation is the forced taker leg. Arcus can leave its role blank.
+  const role = (fill.role === "" || fill.role == null) && fill.liquidation != null && record(fill.liquidation).method === "LIQUIDATION"
+    ? "TAKER" : fill.role;
+  if (typeof fill.tradeId !== "string" || !fill.tradeId || (fill.side !== "BUY" && fill.side !== "SELL") || (role !== "MAKER" && role !== "TAKER")) throw new Error("Invalid fill metadata.");
   const size = String(fill.size); const price = String(fill.price);
-  return { tradeId: fill.tradeId, subaccount, market: String(fill.marketDisplayName ?? fill.marketId), side: fill.side, role: fill.role,
+  return { tradeId: fill.tradeId, subaccount, market: String(fill.marketDisplayName ?? fill.marketId), side: fill.side, role,
     size, price, feeUsd: atomsUsd(decimalAtoms(String(fill.fee))), notionalUsd: notional(size, price), createdAtMicros: timestamp, createdAt: new Date(Math.floor(timestamp / 1000)).toISOString(),
+    ...(typeof fill.closedPnl === "string" && /^-?\d{1,40}(\.\d{1,18})?$/.test(fill.closedPnl) ? { closedPnl: fill.closedPnl } : {}),
     ...(fill.sequenceNumber != null && /^\d+$/.test(String(fill.sequenceNumber)) ? { sequenceNumber: String(fill.sequenceNumber) } : {}),
     ...(fill.marketId != null ? { marketId: String(fill.marketId) } : {}),
     ...(typeof fill.positionEffect === "string" ? { positionEffect: fill.positionEffect } : {}) };

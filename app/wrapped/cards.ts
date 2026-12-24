@@ -1,34 +1,15 @@
 import { cardBrand, type CardId, type WrappedProject, type WrappedReport } from "@/lib/farm-wrapped";
-import { hasVolume, marketRows } from "./card-format";
+import { cardHeight, cardWidth, hasVolume, marketRows, storyHeight } from "./card-format";
+import { firTexture } from "./holiday-tree";
 import { drawHorizon } from "./horizon";
+import { kitMarks, logoColors } from "./poster-art";
 import { drawStudio } from "./studio";
 import { drawSummary } from "./summary";
 
-export { feeLabel, hasVolume, marketRows, pointLabel, projectValue, volumeLabel } from "./card-format";
-export type CardView = { style: "horizon" | "studio"; breakdown: boolean };
+export { feeLabel, hasVolume, marketRows, pnlLabel, pointLabel, projectValue, volumeLabel } from "./card-format";
+export type CardView = { style: "horizon" | "studio"; breakdown: boolean; story?: boolean };
 
-export const example: WrappedReport = {
-  total: {
-    volume: "1784250", fills: 9930, days: 226, streak: 31, peakMonth: "November", wallets: 3, partial: false,
-    feesPaid: "599.15", favoriteToken: "ETH", manualTrading: true,
-  },
-  projects: [
-    { id: "arcus", volume: "482300", fills: 2840, days: 74, streak: 31, peakMonth: "November", manualPoints: 12840, feesPaid: "142.35", favoriteToken: "BTC" },
-    { id: "txflow", volume: "321500", fills: 2100, days: 102, streak: 15, peakMonth: "October", manualPoints: 8210, feesPaid: "117.6", favoriteToken: "ETH" },
-    { id: "risex", volume: "246800", fills: 1642, days: 91, streak: 24, peakMonth: "August", manualPoints: 5425.5, feesPaid: "107.43", favoriteToken: "SOL" },
-    { id: "entropy", volume: "148050", fills: 951, days: 38, streak: 8, peakMonth: "April", manualPoints: 3260, feesPaid: "68.51", favoriteToken: "SNDK",
-      hyperliquidVolumes: { native: "72600", io: "45300", xyz: "30150" } },
-    { id: "bulk", volume: "86000", fills: 309, days: 24, streak: 5, peakMonth: "December", manualPoints: 1840, feesPaid: "32.12", favoriteToken: "SOL" },
-    { id: "pacifica", volume: "187900", fills: 1238, days: 67, streak: 14, peakMonth: "November", manualPoints: 4680, feesPaid: "56.37", favoriteToken: "SOL" },
-    { id: "extended", volume: "192400", fills: 850, days: 53, streak: 13, peakMonth: "June", points: 3860, feesPaid: "74.77", favoriteToken: "ETH" },
-    { id: "variational", volume: "119300", fills: 0, days: 0, streak: 0, peakMonth: "—", manualPoints: 2810, feesPaid: "0", favoriteToken: "BTC", manualTrading: true },
-  ].map(row => ({ partial: false, wallets: row.manualTrading ? 0 : 1, manualTrading: false, ...row, id: row.id as WrappedProject })),
-};
-
-const colors: Record<CardId, string> = {
-  all: "#ceb4ff", arcus: "#fae1a0", txflow: "#b5fa80", risex: "#72ffd2",
-  entropy: "#97fce4", bulk: "#ffb754", pacifica: "#6ddced", extended: "#79ffbd", variational: "#8ac8ff",
-};
+export { example } from "./sample";
 
 export type SymbolId = WrappedProject | "io" | "xyz";
 
@@ -47,31 +28,38 @@ function loadImage(src: string) {
   return image.decode().then(() => image);
 }
 
+// Only projects with activity or entered totals have cards. Inactive scans
+// can still appear in the results list without adding a summary or ZIP entry.
+export function cardIds(report: WrappedReport): CardId[] {
+  const ids: CardId[] = report.projects.map(row => row.id);
+  if (ids.length > 1) ids.unshift("all");
+  return ids;
+}
+
 export async function renderCard(
-  report: WrappedReport, id: CardId, scannedAt: number | null, view: CardView,
+  report: WrappedReport, requested: CardId, scannedAt: number | null, view: CardView,
 ) {
+  const id = requested === "all" ? cardIds(report)[0] ?? requested : requested;
   const project = report.projects.find(row => row.id === id);
   const stats = project ?? report.total;
   const items = project ? [project] : report.projects;
   const hasManual = items.some(item => item.manualPoints !== undefined);
   const cover = id === "all" && hasVolume(stats) && !view.breakdown;
   const horizon = view.style === "horizon";
-  const single = !cover && items.length === 1 ? items[0] : undefined;
-  const scene = cardBrand(single?.id ?? id);
+  const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats))));
+  const height = horizon && view.story ? storyHeight : cardHeight;
   const [logos, artwork, marketIcons] = await Promise.all([
-    Promise.all(items.map(item => loadImage(symbol(item.id)))),
-    horizon ? loadImage("/wrapped/horizon/" + scene + ".webp")
-      : cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
-    horizon && single?.hyperliquidVolumes
+    Promise.all(items.map(item => loadImage((horizon && project && kitMarks[item.id]) || symbol(item.id)))),
+    needsTree ? loadImage(firTexture) : !horizon && cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
+    horizon && view.breakdown && project?.hyperliquidVolumes
       ? Promise.all([loadImage(symbol("io")), loadImage(symbol("xyz"))])
       : null,
-    document.fonts.load("700 60px Satoshi"),
-    document.fonts.load("500 34px Satoshi"),
-    horizon && document.fonts.load('400 60px "Hedvig Letters Serif"'),
+    document.fonts.load(horizon ? '700 100px "Wrapped Manrope"' : "700 60px Satoshi"),
+    document.fonts.load(horizon ? '400 39px "Wrapped Mono"' : "500 34px Satoshi"),
   ]);
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.width = cardWidth;
+  canvas.height = height;
   const ctx = canvas.getContext("2d")!;
   ctx.textBaseline = "middle";
 
@@ -95,15 +83,15 @@ export async function renderCard(
     }
     ctx.restore();
   }
-  const date = scannedAt ? new Date(scannedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Sample data";
-  const note = [stats.partial && "Partial data", stats.manualTrading ? "Manual data" : !cover && hasManual && "Manual points", date].filter(Boolean).join("  ·  ");
-  if (horizon && artwork) {
+  const showPoints = !cover && (!horizon || view.breakdown || !hasVolume(stats));
+  const source = stats.manualTrading ? "Manual data" : showPoints && hasManual && "Manual points";
+  const note = [stats.partial && "Partial data", scannedAt !== null && source].filter(Boolean).join("  ·  ");
+  if (horizon) {
     const icons = marketIcons && { native: logos[0], io: marketIcons[0], xyz: marketIcons[1] };
-    const markets = icons ? marketRows(single).map(row => ({ ...row, icon: icons[row.key] })) : [];
-    drawHorizon(ctx, { artwork, cover, items, stats, logo, markets, note: scannedAt ? note : date });
-  }
-  else if (cover) drawSummary(ctx, report, logo, colors, scannedAt ? note : date, artwork);
-  else drawStudio(ctx, id, items, stats, logo, colors, note);
+    const markets = icons ? marketRows(project).map(row => ({ ...row, icon: icons[row.key] })) : [];
+    drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, height });
+  } else if (cover) drawSummary(ctx, report, logo, logoColors, note, artwork);
+  else drawStudio(ctx, id, items, stats, logo, logoColors, note);
   return canvas;
 }
 
@@ -132,8 +120,8 @@ export async function png(card: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => card.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG export failed.")), "image/png"));
 }
 
-export function cardFilename(id: CardId, scannedAt: number | null) {
-  return "farm-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + ".png";
+export function cardFilename(id: CardId, scannedAt: number | null, story = false) {
+  return "farm-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + (story ? "-story" : "") + ".png";
 }
 
 function download(blob: Blob, filename: string) {
@@ -154,10 +142,10 @@ function download(blob: Blob, filename: string) {
 export async function downloadCards(report: WrappedReport, scannedAt: number | null, view: CardView) {
   const { zipSync } = await import("fflate");
   const files: Record<string, Uint8Array> = {};
-  for (const id of ["all" as const, ...report.projects.map(row => row.id)]) {
+  for (const id of cardIds(report)) {
     const blob = await png(await renderCard(report, id, scannedAt, view));
-    files[cardFilename(id, scannedAt)] = new Uint8Array(await blob.arrayBuffer());
+    files[cardFilename(id, scannedAt, view.story)] = new Uint8Array(await blob.arrayBuffer());
   }
   download(new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }),
-    scannedAt === null ? "farm-wrapped-2026-samples.zip" : "farm-wrapped-2026.zip");
+    "farm-wrapped-2026" + (scannedAt === null ? "-samples" : "") + (view.story ? "-stories" : "") + ".zip");
 }

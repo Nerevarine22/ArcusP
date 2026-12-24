@@ -1,5 +1,5 @@
 import { featureFlags } from "@/lib/features";
-import { acceptsWallet, normalizeWallet, wrappedProjects } from "@/lib/farm-wrapped";
+import { acceptsWallet, normalizeWallet, supportedWrappedProjects } from "@/lib/farm-wrapped";
 import { readWrapped } from "@/lib/farm-wrapped-source";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     return new Response(null, { status: 415, headers });
   }
   const body = await request.json().catch(() => null);
-  const project = wrappedProjects.find(id => id === body?.project);
+  const project = supportedWrappedProjects.find(id => id === body?.project);
   const address = typeof body?.address === "string" ? normalizeWallet(body.address.trim()) : null;
   if (!project || !address || !acceptsWallet(project, address)) {
     return Response.json({ error: "Enter a valid address for this project." }, { status: 400, headers });

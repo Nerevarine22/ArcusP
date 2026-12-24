@@ -1,3 +1,17 @@
+@font-face {
+  font-family: "Wrapped Manrope";
+  src: url("/wrapped/kit/fonts/manrope.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Wrapped Mono";
+  src: url("/wrapped/kit/fonts/dm-mono.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
 .page {
   --ink: #f7f6fc;
   --dim: #acaabb;
@@ -161,27 +175,26 @@
 .page .cancel { display: block; color: var(--accent); }
 .feedback:not(:empty), .warning { font-size: 14px; color: #ffc094; margin: 14px 0; }
 
-.editButtons { display: flex; gap: 12px; margin-bottom: 16px; }
 .page .pointsButton {
-  display: flex; width: 100%; align-items: center; gap: 10px; padding: 13px 15px;
+  display: flex; width: 100%; align-items: center; gap: 10px; padding: 13px 15px; margin-bottom: 16px;
   font-size: 15px; font-weight: 700; color: #f3f0ff;
   border: 1px solid var(--edge); border-radius: 13px; background: var(--surface);
 }
 .pointsButton svg:last-child { margin-left: auto; color: var(--dim); }
-.sourceHint { display: flex; gap: 8px; align-items: flex-start; color: var(--dim); margin: -1px 0 25px; font-size: 13px; }
-.sourceHint svg { margin-top: 2px; }
 .pointsButton svg:first-child { width: 20px; height: 20px; color: var(--accent); }
 .pointsButton span { margin-left: auto; font-size: 13px; font-weight: 500; color: #bcb4d1; }
 .pointsButton:hover:enabled { background: #b999ff15; border-color: #bea2ff73; }
 .pointEditor { width: min(92%, 512px); }
 .pointEditor .close { float: right; padding: 6px; color: var(--dim); }
 .pointEditor .close:hover { color: white; }
-.pointFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; margin: 22px 0 18px; }
-.pointFields > div:only-child { grid-column: 1 / -1; }
-.pointFields label { justify-content: flex-start; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.pointFields { display: grid; gap: 10px; margin: 22px 0 18px; }
+.pointFields > div { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; }
+.pointFields > div > span { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.pointFields > div:first-child > span { color: var(--dim); font-size: 13px; font-weight: 500; }
+.pointFields small { display: block; color: var(--dim); font-size: 11px; font-weight: 500; }
 .pointFields .symbol { width: 24px; flex-shrink: 0; }
 .pointEditor .pointFields input:not([type=range]) {
-  font-size: 16px; font-variant-numeric: tabular-nums; padding: 11px 12px; color: var(--ink);
+  min-width: 0; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums; padding: 9px 10px; color: var(--ink);
   background: #100e18; border: 1px solid #484059; border-radius: 9px;
 }
 .pointFields input::placeholder { color: #9891ab; font-size: 14px; }
@@ -204,16 +217,18 @@
 .tokenRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 25px; margin-top: 7px; align-items: center; gap: 10px; }
 .marketFields .addRow { color: var(--accent); padding: 9px 0 0; }
 .deck {
+  --card-height: 2050;
   display: grid;
-  width: min(100%, 470px, max(365px, 55svh));
+  width: min(100%, 460px, max(378px, 40svh));
   justify-self: center;
   min-width: 0;
   gap: 22px;
 }
+.deck[data-story=true] { --card-height: 1920; }
 .stack {
   --glow: #9060ff;
-  width: 100%;
-  aspect-ratio: 4 / 5;
+  width: min(100%, max(276px, (100svh - var(--header) - 221px) * 1080 / var(--card-height)));
+  justify-self: center;
   position: relative;
   isolation: isolate;
   touch-action: pan-y;
@@ -248,7 +263,7 @@
 .orbit i:last-child::after { display: none; }
 .card {
   position: absolute; inset: 0;
-  border-radius: 6% / 4.8%; overflow: hidden;
+  border-radius: 6% / 3.16%; overflow: hidden;
   background: #110e1b; display: grid; place-items: center;
   box-shadow: 0 30px 70px #04030a91, 0 4px 16px #0005, 0 0 0 1px #dacfff36;
 }
@@ -275,6 +290,7 @@
 .dots button:hover::before { background: #b29fd7; }
 .dots button[aria-pressed=true]::before { width: 19px; background: var(--accent); }
 .cardTools { display: flex; gap: 8px; }
+.cardTools:only-child { margin-inline: auto; }
 .cardTools button {
   display: flex; align-items: center; gap: 8px; padding: 0 13px;
   border-radius: 12px; font-size: 14px; font-weight: 500;
@@ -296,7 +312,7 @@
 
 .page dialog.largeCard {
   background: none; max-width: none; max-height: none; border: 0; padding: 0;
-  width: min(1080px, 78dvh - 52px, 96vw); box-shadow: none; border-radius: 0; overflow: visible;
+  width: min(1080px, (100dvh - 80px) * 1080 / var(--card-height), 96vw); box-shadow: none; border-radius: 0; overflow: visible;
 }
 .page .largeCard::backdrop { background: #04030bef; }
 .largeCard img { display: block; width: 100%; height: auto; cursor: zoom-out; border-radius: 15px; }
@@ -327,6 +343,8 @@
 .page dialog { max-width: min(92%, 510px); background: linear-gradient(150deg, #1d1b2a, #111019); border: 1px solid #524962; border-radius: 21px; padding: 30px; color: var(--ink); box-shadow: 0 22px 90px #0009; }
 .page dialog::backdrop { background: #06050bbe; backdrop-filter: blur(9px); }
 .page dialog h2, .page dialog p { margin: 0; }
+.page dialog:has(.pointFields) { width: min(92%, 562px); max-width: 562px; }
+.page dialog:has(.pointFields) p { font-size: 14px; }
 .page dialog h2 { font-size: 25px; letter-spacing: -.04em; }
 .help h3 { margin: 22px 0 7px; font-size: 16px; color: var(--accent); }
 .page dialog p { margin-top: 6px; line-height: 1.55; color: #d3cce4; }
@@ -382,7 +400,7 @@
   & .feedback, & .warning, & .list small { color: #a02c13; }
   & .dots button:not([aria-pressed=true])::before { background: #ada798; }
   & .dots button:hover::before { background: var(--ink); }
-  & .stack { --glow: #ac6c2e; }
+  & .stack { --glow: #5889b8; }
   & .stack::before { opacity: .18; }
   & .orbit { inset: -23% -49%; mask-image: radial-gradient(ellipse, #000 5%, transparent 71%); }
   & .orbit i {
@@ -391,7 +409,7 @@
   }
   & .orbit i::after, & .orbit i:not(:first-child) { display: none; }
   & .card {
-    border-radius: 3% / 2.4%; background: #fce8c6;
+    border-radius: 2px; background: #0e1525;
     box-shadow: 0 26px 50px -15px #4023094d, 0 5px 14px #40250b17, 0 0 0 1px #32200f21;
   }
   & .card::after { box-shadow: inset 0 0 0 1px #3f2b1b22; }
@@ -412,13 +430,14 @@
   .intro { margin: 10px 0 22px; font-size: 16px; }
   .form textarea { height: 91px; margin-bottom: 19px; }
   .choices { margin-top: 12px; margin-bottom: 20px; }
-  .sourceHint { margin-bottom: 19px; }
-  .deck { gap: 18px; }
+  .deck { gap: 14px; }
+  .stack { width: min(100%, max(276px, (100svh - var(--header) - 190px) * 1080 / var(--card-height))); }
   .page .primary { min-height: 52px; }
 }
 @media(min-width: 901px) and (max-height: 760px) {
   .page { --header: 64px; }
   .main { padding: 20px 0; }
+  .stack { width: min(100%, max(276px, (100svh - var(--header) - 155px) * 1080 / var(--card-height))); }
   .intro { margin-bottom: 18px; }
   .privacy { margin-top: 11px; }
 }
@@ -428,7 +447,7 @@
   .page .pointsButton { gap: 7px; padding: 12px; }
   .list button { gap: 8px; }
 }
-@container (max-width: 427px) {
+@container (max-width: 460px) {
   .dots button { padding-inline: 3px; }
   .toolbar { gap: 8px; }
   .pager { gap: 5px; }
@@ -436,6 +455,13 @@
   .cardTools button:last-child, .pager > button { width: 36px; height: 36px; }
   .pager > div { min-width: 124px; }
   .pager span { gap: 8px; font-size: 13px; }
+}
+@container (min-width: 370px) and (max-width: 427px) {
+  .cardTools { gap: 5px; }
+  .cardTools button { padding-inline: 7px; }
+  .cardTools button[aria-pressed] svg { display: none; }
+  .pager > div { min-width: 110px; }
+  .pager span { font-size: 12px; gap: 5px; }
 }
 @media(max-width: 900px) {
   .page { --header: 71px; background: radial-gradient(ellipse 86% 50% at 60% 66%, #291c4055, transparent), #09090f; }
@@ -448,6 +474,7 @@
   .list { margin-bottom: 12px; }
   .intro { margin: 12px 0 26px; }
   .deck { width: min(100%, 460px); gap: 19px; }
+  .stack { width: 100%; }
   .header nav { gap: 20px; font-size: 13px; }
 }
 /* Keep the form and its sample together in tall, narrow windows. */
@@ -458,11 +485,10 @@
   .legend { margin-bottom: 8px; }
   .form textarea { height: 82px; margin-bottom: 17px; }
   .choices { margin: 12px -5px 18px; }
-  .sourceHint { margin-bottom: 17px; }
-  .editButtons { margin-bottom: 12px; }
+  .page .pointsButton { margin-bottom: 12px; }
   .page .primary { min-height: 50px; }
   .privacy { margin-top: 11px; }
-  .main:not(:has(.results)) .deck { width: clamp(372px, 80svh - 670px, 460px); gap: 14px; }
+  .main:not(:has(.results)) .deck { width: clamp(374px, 53svh - 420px, 460px); gap: 14px; }
 }
 @media(max-width: 540px) {
   .page { --header: 65px; }
@@ -479,10 +505,8 @@
   .form textarea { font-size: 16px; height: 92px; padding: 13px 14px; margin-bottom: 19px; }
   .form textarea::placeholder { font-size: 14px; }
   .choices { margin: 13px -4px 20px; }
-  .editButtons { gap: 9px; }
   .page .pointsButton { font-size: 13px; gap: 6px; padding: 11px 9px; }
   .page .pointsButton svg:first-child { width: 16px; height: 16px; }
-  .sourceHint { font-size: 12px; margin-bottom: 18px; }
   .page .primary { min-height: 50px; font-size: 16px; }
   .symbol { width: 39px; }
   .choices i { width: 16px; height: 16px; }
@@ -490,17 +514,19 @@
   .list button { padding: 9px 8px; font-size: 14px; }
   .list button > span:last-of-type { font-size: 13px; }
   .page dialog { padding: 22px; }
-  .pointFields { gap: 14px 10px; }
-  .pointFields label { font-size: 13px; gap: 5px; }
+  .pointFields > div { gap: 6px; }
+  .pointFields > div > span { font-size: 13px; gap: 5px; }
+  .pointEditor .pointFields input:not([type=range]) { padding: 9px 5px; }
+  .pointFields input::placeholder { font-size: 12px; }
   .pointFields .symbol { width: 21px; }
   .page dialog p { font-size: 14px; }
 }
-@container (max-width: 515px) {
+@container (max-width: 430px) {
   .choices button { font-size: 12px; }
   .choices .symbol { width: 40px; }
 }
-@container (max-width: 475px) {
-  .choices { display: grid; grid-template-columns: repeat(3, 1fr) minmax(max-content, 1fr); row-gap: 14px; }
+@container (max-width: 390px) {
+  .choices { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(2, 1fr); row-gap: 14px; }
   .choices button { gap: 5px; }
 }
 @container (max-width: 369px) {
@@ -513,7 +539,8 @@
 @media(max-width: 360px) {
   .pointsButton svg:last-child, .legend label + .count { display: none; }
   .page dialog { padding: 16px; }
-  .pointFields label { font-size: 12px; }
+  .pointFields > div > span { font-size: 12px; }
+  .pointFields .symbol, .pointsButton span { display: none; }
 }
 
 @media(prefers-reduced-motion: no-preference) {

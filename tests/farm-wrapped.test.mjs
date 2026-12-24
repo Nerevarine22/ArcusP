@@ -9,8 +9,10 @@ registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 } });
-const { WRAPPED_START, WRAPPED_END, parseWallets, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
-const { cardFilename, example, marketRows, png, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { WRAPPED_START, WRAPPED_END, parseWallets, parseWrappedPnl, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
+const { cardFilename, cardIds, example, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { feeLabel, posterVolume, tokenRows, volumeHighlight } = await import("../app/wrapped/card-format.ts");
+const { volumeAxes, roseLayout } = await import("../app/wrapped/volume-rose.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
 const { collectTxHistory } = await import("../lib/txflow-wallet.ts");
 const { scanWallets } = await import("../app/wrapped/scan.ts");
@@ -21,6 +23,19 @@ const day = (day, volume, fills = 1) => ({ day, volume, fills });
 const result = (wallet, project, days, extra = {}) => ({ wallet, scan: { project, days, status: "complete", ...extra } });
 
 const fill = (market, notional, fee, feeToken = "USDC", time = WRAPPED_START) => ({ market, notional, fee, feeToken, time });
+
+test("Wrapped samples and default reports include only the six listed projects", () => {
+  assert.deepEqual(wrappedProjects, ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica"]);
+  assert.deepEqual(example.projects.map(row => row.id), wrappedProjects);
+  assert.equal(example.total.fills, 9080);
+  const report = buildWrappedReport([
+    result(evm, "arcus", [day(1, "100")], { feesPaid: "1" }),
+    result(evm, "extended", [day(1, "500")], { feesPaid: "5" }),
+  ], { variational: 20, extended: 50 });
+  assert.deepEqual(report.projects.map(row => row.id), ["arcus"]);
+  assert.equal(report.total.volume, "100");
+  assert.equal(report.total.feesPaid, "1");
+});
 
 test("wallet input keeps Solana case, ignores EVM duplicates and flags invalid entries", () => {
   const input = [evm, evm.toUpperCase(), solana, "bad", solana].join(",\n ");
@@ -48,8 +63,9 @@ test("one project card per active source, one count per wallet, fill and UTC day
     result(evm, "extended", [], { points: 40 }),
     result(other, "extended", [], { points: 60 }),
     result(evm, "entropy", []), result(solana, "bulk", [], { status: "unavailable" }),
-  ]);
+  ], {}, [...wrappedProjects, "extended"]);
   assert.deepEqual(report.total, { volume: "146", fills: 7, days: 4, streak: 3, peakMonth: "January", wallets: 2, partial: true,
+    topTokens: [],
     feesPaid: null, favoriteToken: null, manualTrading: false });
   assert.deepEqual(report.projects.map(row => row.id), ["arcus", "txflow", "extended"]);
   const [arcus, txflow, extended] = report.projects;
@@ -64,7 +80,7 @@ test("one project card per active source, one count per wallet, fill and UTC day
 
 test("unavailable scans do not turn into zero activity or sample cards", () => {
   const missing = result(other, "arcus", [], { status: "unavailable" });
-  const empty = buildWrappedReport([missing, result(evm, "extended", [], { points: 0 })]);
+  const empty = buildWrappedReport([missing, result(evm, "extended", [], { points: 0 })], {}, ["arcus", "extended"]);
   assert.deepEqual(empty.projects, []);
   assert.equal(empty.total.partial, true);
   const mixed = buildWrappedReport([missing, result(evm, "arcus", [day(12, "500")])]);
@@ -101,9 +117,9 @@ test("points apply once per selected project across wallets, including projects 
 
 test("manual Extended Xpoints replace wallet Xpoints until cleared", () => {
   const scans = [result(evm, "extended", [], { points: 40 }), result(other, "extended", [], { points: 60 })];
-  const manual = buildWrappedReport(scans, { extended: 0 });
+  const manual = buildWrappedReport(scans, { extended: 0 }, ["extended"]);
   assert.equal(projectValue(manual.projects[0]), "0 Xpoints");
-  const restored = buildWrappedReport(scans, {});
+  const restored = buildWrappedReport(scans, {}, ["extended"]);
   assert.equal(projectValue(restored.projects[0]), "100 Xpoints");
 });
 
@@ -129,6 +145,149 @@ test("fees are positive costs only and favorites are chosen by summed token volu
   assert.equal(wrappedToken(evm), "");
 });
 
+test("matching UTC days count once and the top three shares include all traded volume in the denominator", () => {
+  const first = { wallet: evm, scan: tradingActivity("arcus", [
+    fill("SOL", "15", "0"), fill("BTC-USD", "30", "0"), fill("ETH", "25", "0"),
+    fill("LTC", "10", "0"), fill("BTC", "4.1", "0", "USD", WRAPPED_END - 1),
+  ], WRAPPED_END, "complete") };
+  const otherWallet = { wallet: other, scan: tradingActivity("arcus", [
+    fill("ETH-USD", "9.1", "0"), fill("Unknown #5", "6.8", "0", "USD", WRAPPED_END - 1),
+  ], WRAPPED_END, "complete") };
+  const [stats] = buildWrappedReport([first, otherWallet, first]).projects;
+  assert.equal(stats.partial, true);
+  assert.equal(stats.volume, "100");
+  assert.equal(stats.favoriteToken, "BTC");
+  assert.equal(stats.days, 2);
+  assert.equal(stats.peakMonth, "January");
+  assert.deepEqual(tokenRows(stats).map(row => [row.token, row.percentage]), [
+    ["BTC", "34.1%"], ["ETH", "34.1%"], ["SOL", "15%"],
+  ]);
+  const [points] = buildWrappedReport([], { arcus: 456 }).projects;
+  assert.equal(points.days, 0);
+  assert.deepEqual(tokenRows(points), []);
+});
+
+test("Wrapped highlights a single leading share of recorded volume before rounding", () => {
+  const hyperliquid = { volume: "1579970", topTokens: [{token:"NVDA",volume:"726819"}],
+    hyperliquidVolumes: { native: "185349", io: "1378929", xyz: "15692" } };
+  assert.deepEqual(volumeHighlight(hyperliquid), { value:"87.3%", label:"of volume on Entropy IO" });
+  const arcus = { volume: "1478763", partial: true, topTokens: [{token:"SNDK", volume:"761020"}] };
+  assert.deepEqual(volumeHighlight(arcus), { value:"51.5%", label:"of volume in SNDK" });
+  const native = { volume: "100", topTokens: [{token:"SOL", volume:"0.05"}],
+    hyperliquidVolumes: { native: "100", io: "0", xyz: "0" } };
+  assert.deepEqual(volumeHighlight(native), {value:"<0.1%", label:"of volume in SOL"});
+  assert.deepEqual(volumeHighlight({ ...native, hyperliquidVolumes:{native:"0",io:"0.01",xyz:"99.99"} }),
+    {value:">99.9%", label:"of volume on trade.xyz"});
+  assert.equal(volumeHighlight({volume:"0",topTokens:[]}), null);
+  assert.equal(volumeHighlight({volume:"250",topTokens:[]}), null);
+});
+
+test("radar axes use the same linear USD scale and keep missing volume separate from zero", () => {
+  const report = buildWrappedReport([
+    result(evm, "txflow", [day(1, "15")]), result(evm, "arcus", [day(2, "60")]),
+    result(evm, "risex", [day(3, "0")]),
+  ], { bulk: 42 });
+  const axes = volumeAxes(report.projects);
+  assert.deepEqual(axes.map(({ id, value, ratio }) => [id, value, ratio]), [
+    ["arcus", "$60", 1], ["txflow", "$15", 0.25], ["risex", "$0", 0], ["bulk", "—", null],
+  ]);
+  assert.deepEqual(axes.map(({ dx, dy }) => [Math.round(dx) || 0, Math.round(dy) || 0]), [[0,-1],[1,0],[0,1],[-1,0]]);
+});
+
+test("poster amounts use two decimals for millions and keep small amounts readable", () => {
+  assert.deepEqual(["0", "0.002", "85000", "1000000", "1579970", "2540000000"].map(posterVolume),
+    ["$0", "<$0.01", "$85,000", "$1.00M", "$1.58M", "$2.54B"]);
+});
+
+test("the radar meets the fir and keeps evenly spaced logos clear of the total and footer", () => {
+  for (const height of [2050, 1920]) for (let n = 3; n <= 6; n++) {
+    const { axes, cx, cy, radius, tip } = roseLayout(example.projects.slice(0, n), height);
+    const base = axes.filter(axis => Math.abs(cy + axis.dy * radius - tip) < 1e-8);
+    assert.equal(base.length, n % 2 ? 2 : 1);
+    assert.ok(Math.abs(base.reduce((sum, axis) => sum + axis.dx, 0)) < 1e-8);
+    const distance = Math.hypot(axes[0].x - cx, axes[0].y - cy);
+    for (const [i, { x, y, labelY, span }] of axes.entries()) {
+      assert.ok(Math.abs(Math.hypot(x - cx, y - cy) - distance) < 1e-8);
+      const next = axes[(i + 1) % n];
+      assert.ok(Math.abs(Math.hypot(x - next.x, y - next.y) - 2 * distance * Math.sin(Math.PI / n)) < 1e-8);
+      assert.ok(distance - radius > 80);
+      assert.ok(x - span / 2 >= 76 && x + span / 2 <= 1004);
+      assert.ok(Math.abs(labelY - y) > 80);
+      assert.ok(labelY >= 610 && labelY <= height - 350);
+    }
+  }
+});
+
+test("realized PnL keeps signed decimals, zero, blank and missing data distinct", () => {
+  assert.equal(parseWrappedPnl(" −0,015 "), "-0.015");
+  assert.equal(parseWrappedPnl("+.25"), "0.25");
+  assert.equal(parseWrappedPnl("-0"), "0");
+  assert.equal(parseWrappedPnl(" "), undefined);
+  for (const text of ["1,000.00", "1e2", "-", "++1", "$1", "0.0000001", "1 000", "1234567890123456"]) {
+    assert.equal(parseWrappedPnl(text), null);
+  }
+  assert.deepEqual([undefined, "0", "1560.1", "-45.28", "-0.001"].map(value => pnlLabel(value)),
+    ["—", "$0.00", "+$1,560.10", "−$45.28", "−$0.001"]);
+});
+
+test("PnL deduplicates wallets, honors the year window, and requires complete data unless overridden", () => {
+  const trade = (realizedPnl, time = WRAPPED_START) => ({ ...fill("ETH", "11", "1", "USD", time), realizedPnl });
+  const scan = tradingActivity("arcus", [trade("80", WRAPPED_START - 1), trade("100.000000000000000001"),
+    trade("-30"), trade("30", WRAPPED_END)], WRAPPED_END, "complete");
+  const rows = [{ wallet: evm, scan }, { wallet: evm.toUpperCase(), scan }, result(other, "arcus", [day(1, "10")], { realizedPnl: "-71" })];
+  const report = buildWrappedReport(rows);
+  assert.equal(report.projects[0].realizedPnl, "-0.999999999999999999");
+  assert.equal(report.total.feesPaid, "2");
+  assert.equal(tradingActivity("arcus", [trade("1"), trade(undefined)], WRAPPED_END, "complete").realizedPnl, undefined);
+  assert.equal(tradingActivity("arcus", [trade("1"), trade("-1")], WRAPPED_END, "complete").realizedPnl, "0");
+  for (const extra of [result(other, "arcus", [], {status:"unavailable"}), result(other, "arcus", [day(2,"55")]),
+    result(other, "arcus", [day(2,"55")], { status: "partial", realizedPnl: "22" })]) {
+    assert.equal(buildWrappedReport([rows[0], extra]).projects[0].realizedPnl, undefined);
+  }
+  const manual = buildWrappedReport(rows, {}, ["arcus", "extended", "variational"], {}, {
+    arcus: "0", bulk: "888", variational: "-201", extended: "36.72",
+  });
+  assert.deepEqual(manual.projects.map(row => row.realizedPnl), ["0", "36.72", "-201"]);
+  assert.ok(manual.projects.every(row => row.manualPnl));
+  assert.deepEqual(manual.total, report.total);
+  assert.equal(buildWrappedReport(rows).projects[0].realizedPnl, report.projects[0].realizedPnl);
+});
+
+test("BULK estimates from average cost across increases, reductions, flips and isolated positions only for complete history", async t => {
+  const trade = (sequence, isBuy, amount, price, extra = {}) => ({
+    sequence, slot: 1, timestamp: String(BigInt(WRAPPED_START + sequence) * 1000000n), symbol: "BTC-USD",
+    isBuy, amount, price, fee: "-0.25", ...extra,
+  });
+  const data = [
+    trade(1, true, "2", "100", { timestamp: String(BigInt(WRAPPED_START - 1) * 1000000n) }),
+    trade(2, true, "2", "200"), trade(3, false, "1", "190"), // average 150, +40
+    trade(4, false, "4", "140"), trade(5, true, "1", "100"), // -30 then +40
+    trade(6, false, "1", "180", { iso: true, isoPubkey: solana }),
+    trade(7, true, "1", "400"), // different owner from the isolated trade
+  ].reverse();
+  const account = "11111111111111111111111111111111";
+  let coverage = "complete";
+  t.mock.method(globalThis, "fetch", async () => Response.json({data, page:{ hasMore: false, coverage }}));
+  const read = () => readWrapped("bulk", account, new AbortController().signal, WRAPPED_END);
+  const complete = await read();
+  assert.equal(complete.feesPaid, "1.5");
+  assert.equal(complete.realizedPnl, "48.5");
+  coverage = "partial";
+  const partial = await read();
+  assert.equal(partial.realizedPnl, undefined);
+  assert.equal(partial.feesPaid, "1.5");
+});
+
+test("TxFlow subtracts signed fees exactly once from closed PnL", async t => {
+  const trade = { instrumentId: "1", tid: "2", oid: "3", coin: "BTC", time: WRAPPED_START, feeToken: "USDC",
+    sz: "1", px: "100", side: "B", fee: "0.32", closedPnl: "0" };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: 0, data: { data: [trade,
+    { ...trade, tid: "4", side: "A", closedPnl: "-10", fee: "-0.01" }], hasMore: false } }));
+  const scan = await readWrapped("txflow", evm, new AbortController().signal, WRAPPED_END);
+  assert.equal(scan.feesPaid, "0.32");
+  assert.equal(scan.realizedPnl, "-10.31");
+});
+
 test("Variational Omni manual rows combine with wallet data without creating synthetic fills or addresses", () => {
   assert.equal(wrappedProjects.includes("jumper"), false);
   const { value, error } = parseTradingInput("12,62", [{ token: "btc", volume: "32500" }, { token: "ETH", volume: "18540" }]);
@@ -137,7 +296,7 @@ test("Variational Omni manual rows combine with wallet data without creating syn
   assert.ok(parseTradingInput("", [{ token: "ABC", volume: "" }]).error);
   assert.ok(parseTradingInput("", [{ token: evm, volume: "100" }]).error);
   const scans = [{ wallet: evm, scan: tradingActivity("extended", [fill("ETH", "24000", "24.5")], WRAPPED_END, "complete") }];
-  const report = buildWrappedReport(scans, { variational: 123 }, wrappedProjects, { variational: value, extended: value });
+  const report = buildWrappedReport(scans, { variational: 123 }, ["extended", "variational"], { variational: value, extended: value });
   assert.equal(report.total.favoriteToken, "ETH");
   assert.equal(report.projects[1].favoriteToken, "BTC");
   assert.equal(report.projects[1].volume, "51040");
@@ -149,7 +308,7 @@ test("Variational Omni manual rows combine with wallet data without creating syn
   assert.equal(report.projects[1].wallets, 0);
   assert.deepEqual(buildWrappedReport(scans, {}, ["arcus"], { variational: value }).projects, []);
   const noTicker = parseTradingInput("0", [{ token: "", volume: "500" }]).value;
-  const manual = buildWrappedReport([], {}, wrappedProjects, { variational: noTicker });
+  const manual = buildWrappedReport([], {}, ["variational"], { variational: noTicker });
   assert.equal(manual.total.feesPaid, "0");
   assert.equal(manual.total.partial, true);
   assert.equal(manual.total.favoriteToken, null);
@@ -164,8 +323,8 @@ const pacificaFill = (history_id, extra = {}) => ({
 test("Pacifica reads both address types, keeps unique fills at identical timestamps and excludes spot", async t => {
   const cutoff = WRAPPED_START + 90 * 86400000;
   const requests = [];
-  const first = pacificaFill("9007199254740992");
-  const second = pacificaFill("9007199254740993", { fee: "-0.01", side: "open_short", event_type: "fulfill_maker" });
+  const first = pacificaFill("9007199254740992", { pnl: "6.11" });
+  const second = pacificaFill("9007199254740993", { fee: "-0.01", pnl: "0.01", side: "open_short", event_type: "fulfill_maker" });
   t.mock.method(globalThis, "fetch", async (input, init) => {
     const url = new URL(input);
     const account = url.searchParams.get("account");
@@ -187,7 +346,8 @@ test("Pacifica reads both address types, keeps unique fills at identical timesta
   assert.deepEqual(requests, [[solana, null], [solana, "next/+="], [evm, null]].map(([address, cursor]) =>
     ["https://api.pacifica.fi/api/v1/trades/history", address, cursor, String(WRAPPED_START), false, "GET", { Accept: "application/json" }]));
   assert.deepEqual(sol, { project: "pacifica", status: "complete", days: [day(0, "48.3", 2)],
-    tokens: [{ token: "SOL", volume: "48.3" }], feesPaid: "0.04" });
+    tokens: [{ token: "SOL", volume: "48.3" }], feesPaid: "0.04", realizedPnl: "6.12" });
+  assert.equal(eth.realizedPnl, undefined);
   const report = buildWrappedReport([{ wallet: solana, scan: sol }, { wallet: evm, scan: eth }], { pacifica: 123.5 });
   assert.equal(report.projects.length, 1);
   assert.equal(pointLabel(report.projects[0]), "123.5 points");
@@ -230,6 +390,9 @@ test("RISEx resolves market IDs to tickers and preserves trades when the market 
   const scan = await read();
   assert.deepEqual(scan.tokens, [{ token: "BNB", volume: "6" }]);
   assert.equal(scan.feesPaid, "0.15");
+  assert.equal(scan.realizedPnl, undefined);
+  trade.realized_pnl = "1.23";
+  assert.equal((await read()).realizedPnl, "1.23");
   missing = true;
   const fallback = await read();
   assert.equal(fallback.status, "partial");
@@ -284,42 +447,85 @@ test("Extended only reads configured wallets, counts one annual points balance a
   assert.ok(!JSON.stringify(scan).includes("fixture"));
 });
 
+test("card navigation and exports add a summary only for multiple projects with data", () => {
+  const scans = [result(evm, "arcus", []), result(evm, "txflow", [day(1, "42")])];
+  assert.deepEqual(cardIds(buildWrappedReport([])), []);
+  assert.deepEqual(cardIds(buildWrappedReport(scans)), ["txflow"]);
+  assert.deepEqual(cardIds(buildWrappedReport([], { entropy: 39 })), ["entropy"]);
+  assert.deepEqual(cardIds(buildWrappedReport(scans, { arcus: 0 })), ["all", "arcus", "txflow"]);
+  assert.deepEqual(cardIds(example), ["all", ...wrappedProjects]);
+});
+
 test("the summary PNG shows all project logos and total volume, with optional detailed statistics", async t => {
   const labels = [];
   const logos = [];
+  const dots = [];
+  const textPositions = new Map();
+  const strokes = [];
+  let start;
+  const fir = "/wrapped/kit/assets/fir.webp";
+  const marks = { arcus: "arcus", entropy: "hyperliquid", txflow: "txflow" };
+  const overlays = [];
+  const stars = [];
+  let dollarTint = "";
   const art = "/wrapped/year-2026.webp";
   let offline = false;
   const ctx = {
-    drawImage(image) { logos.push(image.src); },
-    save() {}, beginPath() {}, arc() {}, clip() {}, fillRect() {}, restore() {},
-    moveTo() {}, bezierCurveTo() {}, stroke() {}, fill() {},
+    drawImage(image, x, y) {
+      if (image.src) logos.push(image.src);
+      else overlays.push([x, y, image.height]);
+    },
+    save() {}, beginPath() {}, arc(x, y, radius) { dots.push({ x, y, radius }); }, clip() {}, restore() {},
+    fillRect(x, y, w, h) { if (w === h && w < 6) stars.push([x, y, w]); },
+    rect() {}, ellipse() {}, roundRect() {}, translate() {}, scale() {}, rotate() {},
+    moveTo(x, y) { start = [x, y]; },
+    lineTo(x, y) { if (start) strokes.push([...start, x, y]); start = [x, y]; },
+    bezierCurveTo() {}, stroke() {}, fill() {},
     createRadialGradient() { return { addColorStop() {} }; },
     createLinearGradient() { return { addColorStop() {} }; },
     measureText(text) { return { width: text.length * 20 }; },
-    fillText(text) { labels.push(text); },
+    fillText(text, x, y) {
+      textPositions.set(text, { x, y, font: this.font, spacing: this.letterSpacing });
+      if (text === "$") dollarTint = this.fillStyle;
+      if (labels.at(-1) === "$") labels[labels.length - 1] += text;
+      else labels.push(text);
+    },
   };
   globalThis.Image = class {
     naturalWidth = 64;
     naturalHeight = 64;
     async decode() { if (offline && this.src === art) throw Error("Artwork unavailable"); }
   };
-  globalThis.document = { fonts: { load() {} }, createElement: () => ({ getContext: () => ctx }) };
+  globalThis.document = { fonts: { async load() {} }, createElement: () => ({ getContext: () => ctx }) };
   t.after(() => { delete globalThis.Image; delete globalThis.document; });
-  async function draw(report, id, breakdown = false, style = "studio") {
+  async function draw(report, id, breakdown = false, style = "studio", story = false) {
     labels.length = 0;
     logos.length = 0;
-    const card = await renderCard(report, id, WRAPPED_END, { breakdown, style });
-    assert.deepEqual([card.width, card.height], [1080, 1350]);
-    assert.doesNotMatch(labels.join(" "), /active wallets?/i);
+    dots.length = 0;
+    textPositions.clear();
+    strokes.length = 0;
+    start = null;
+    overlays.length = 0;
+    stars.length = 0;
+    dollarTint = "";
+    const card = await renderCard(report, id, WRAPPED_END, { breakdown, style, story });
+    assert.deepEqual([card.width, card.height], [1080, story ? 1920 : 2050]);
+    assert.doesNotMatch(labels.join(" "), /active wallets?|Perp tools|Sample data|Jan 1, 2027|PnL|profit|loss|daily volume|calendar|Jan Feb/i);
+    if (style === "horizon") {
+      assert.ok(dots.length < 100, "no daily grid");
+      assert.equal(labels[0], "PERP Wrapped");
+      assert.doesNotMatch(labels.join(" "), /\d+\s*\/\s*\d+/);
+    }
     return labels.join(" ");
   }
   const scans = [{ wallet: evm, scan: tradingActivity("arcus", [fill("SOL", "123", "4.5")], WRAPPED_END, "complete") }];
-  const report = buildWrappedReport(scans, { arcus: 2450.25, bulk: 42, extended: 0, entropy: 3 });
-  for (let count = 1; count <= example.projects.length; count++) {
+  const report = buildWrappedReport(scans, { arcus: 2450.25, bulk: 42, pacifica: 0, entropy: 3 });
+  for (let count = 2; count <= example.projects.length; count++) {
     const group = { ...example, projects: example.projects.slice(0, count) };
     const cover = await draw(group, "all");
-    assert.ok(cover.includes("TOTAL TRADING VOLUME $1,784,250"));
-    assert.doesNotMatch(cover, /Fees paid|Favorite|points|Fills|AURA/i);
+    assert.ok(cover.includes("TOTAL TRADING VOLUME $1,472,550"));
+    assert.match(cover, /Total fees paid\s+\$524\.38/);
+    assert.doesNotMatch(cover, /Favorite|points|Fills|AURA/i);
     assert.deepEqual(logos, [art, ...group.projects.map(row => symbol(row.id))]);
   }
   assert.match(await draw(report, "all"), /TOTAL TRADING VOLUME \$123/);
@@ -327,6 +533,10 @@ test("the summary PNG shows all project logos and total volume, with optional de
   offline = true;
   assert.match(await draw(report, "all"), /2026.*TOTAL TRADING VOLUME \$123/);
   assert.deepEqual(logos, report.projects.map(row => symbol(row.id)));
+  assert.equal(await draw(report, "arcus", false, "horizon"),
+    "PERP Wrapped Arcus TRADING VOLUME $123 FEES PAID $4.50 FAVORITE TOKEN SOL");
+  assert.match(await draw(report, "arcus", true, "horizon"), /TRADING VOLUME Manual points \$123.*Fees paid \$4\.50.*Active day 1/);
+  assert.deepEqual(logos, ["/wrapped/kit/assets/arcus.png"]);
   offline = false;
   const summary = await draw(report, "all", true);
   assert.ok(!logos.includes(art));
@@ -342,6 +552,9 @@ test("the summary PNG shows all project logos and total volume, with optional de
   }
   const single = buildWrappedReport(scans, { arcus: 2450.25 }, ["arcus"]);
   assert.match(await draw(single, "all", true), /2,450\.25/);
+  for (const style of ["horizon", "studio"]) for (const details of [false, true]) {
+    assert.equal(await draw(single, "all", details, style), await draw(single, "arcus", details, style));
+  }
   const withoutPoints = buildWrappedReport(scans);
   for (const id of ["arcus", "all"]) {
     const card = await draw(withoutPoints, id, true);
@@ -350,35 +563,129 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const onlyPoints = buildWrappedReport([], { bulk: 500, entropy: 75 });
   assert.match(await draw(onlyPoints, "all"), /75 Entropy points.*500 AURA/);
   assert.doesNotMatch(await draw(onlyPoints, "all"), /\$0|TRADING VOLUME/);
+  const treeColors = new Set();
   for (const row of example.projects) {
-    const print = await draw(example, row.id, false, "horizon");
+    const poster = await draw(example, row.id, false, "horizon");
+    const mark = marks[row.id] ? "/wrapped/kit/assets/" + marks[row.id] + ".png" : symbol(row.id);
+    assert.deepEqual(logos, [fir, mark]);
+    assert.equal(overlays.length, 2);
+    assert.ok(stars.length > 100);
+    assert.ok(dollarTint);
+    for (const label of ["TRADING VOLUME", "FEES PAID", "FAVORITE TOKEN"]) {
+      assert.match(textPositions.get(label).font, /39px/);
+    }
+    const digits = textPositions.get(posterVolume(row.volume).slice(1));
+    assert.match(digits.font, /235px/);
+    assert.equal(digits.y, 710);
+    assert.equal(digits.spacing, "-9.4px");
+    assert.equal(textPositions.get("TRADING VOLUME").y, 464);
+    assert.match(textPositions.get(feeLabel(row.feesPaid)).font, /108px/);
+    assert.match(textPositions.get(row.favoriteToken).font, /108px/);
+    if (row.id === "txflow") {
+      assert.match(textPositions.get("TxFlow").font, /100px/);
+      // TxFlow's middle step spans x=70..137 in the original kit.
+      const stepCenter = overlays[1][0] + 104 * 205 / 202;
+      assert.ok(Math.abs(stepCenter - 802) < 0.5);
+    }
+    if (row.id === "pacifica") {
+      const [x, y, height] = overlays[1];
+      assert.equal(height, 225);
+      assert.equal(x + height / 2, 802);
+      assert.equal(y + height, 1037);
+    }
+    treeColors.add(dollarTint);
+    const firstDraw = stars.slice();
+    await draw(example, row.id, false, "horizon");
+    assert.deepEqual(stars, firstDraw);
+    const [, [markX, top]] = overlays;
+    assert.equal(await draw(example, row.id, false, "horizon", true), poster);
+    assert.equal(overlays[1][0], markX);
+    assert.ok(overlays[1][1] < top, "the Stories layout moves the treetop up");
+    assert.ok(poster.includes("TRADING VOLUME " + posterVolume(row.volume)));
+    assert.ok(poster.includes("FEES PAID " + feeLabel(row.feesPaid)));
+    assert.ok(poster.includes("FAVORITE TOKEN " + row.favoriteToken));
+    assert.doesNotMatch(poster, /points|AURA|Fills|Active days|streak|Peak month|Top tokens|Share|trade\.xyz|%/i);
+    const highlight = volumeHighlight(row);
+    const print = await draw(example, row.id, true, "horizon");
+    assert.equal(stars.length, 0);
     if (row.id === "entropy") {
-      assert.deepEqual(logos, ["/wrapped/horizon/hyperliquid.webp", "/brand/hyperliquid/symbol.svg",
-        "/brand/hyperliquid/symbol.svg", "/brand/entropy/symbol.svg", "/brand/trade-xyz/symbol.png"]);
-      assert.match(print, /Hyperliquid.*TOTAL TRADING VOLUME \$148,050.*Hyperliquid \$72,600 Entropy IO \$45,300 trade\.xyz \$30,150/);
+      assert.deepEqual(logos, [mark, mark, "/brand/entropy/symbol.svg", "/brand/trade-xyz/symbol.png"]);
+      assert.match(print, /Hyperliquid.*TOTAL TRADING VOLUME Manual points \$148,050.*Hyperliquid \$72,600 Entropy IO \$45,300 trade\.xyz \$30,150/);
       assert.ok(print.includes("Entropy points 3,260"));
-    } else assert.deepEqual(logos, ["/wrapped/horizon/" + row.id + ".webp", symbol(row.id)]);
+    } else assert.deepEqual(logos, [mark]);
     assert.ok(print.includes(projectValue(row)) && print.includes(pointLabel(row).split(" ")[0]));
     assert.ok(print.includes("Fees paid") && print.includes(row.favoriteToken));
+    assert.ok(!print.includes(pnlLabel(row.realizedPnl)));
     assert.equal(print.includes("Active days"), row.fills > 0);
+    assert.ok(print.includes("Top tokens"));
+    for (const { token, percentage } of tokenRows(row)) {
+      assert.ok(print.includes(token) && print.includes(percentage));
+    }
+    assert.ok(print.includes(highlight.value + " " + highlight.label));
+    assert.ok(print.includes("Active days " + row.days));
+    assert.ok(print.includes("Longest streak " + row.streak));
+    assert.ok(print.includes("Peak month " + row.peakMonth));
+    assert.doesNotMatch(print, /0x[a-f0-9]{40}|traders|rank|scan to open/i);
+    assert.equal(await draw(example, row.id, true, "horizon", true), print);
   }
-  const landscape = "/wrapped/horizon/all.webp";
-  for (let n = 1; n <= example.projects.length; n++) {
+  assert.equal(treeColors.size, 6);
+  for (let n = 2; n <= example.projects.length; n++) {
     const group = { ...example, projects: example.projects.slice(0, n) };
     const cover = await draw(group, "all", false, "horizon");
-    assert.deepEqual(logos, [landscape, ...group.projects.map(row => symbol(row.id))]);
-    assert.match(cover, /TOTAL TRADING VOLUME \$1,784,250/);
-    assert.doesNotMatch(cover, /Fees paid|Favorite|points|Fills|AURA/i);
+    assert.deepEqual(logos, [fir, ...group.projects.map(row => symbol(row.id))]);
+    assert.match(cover, /TOTAL TRADING VOLUME \$1,472,550/);
+    assert.match(cover, /TOTAL FEES PAID \$524\.38 FAVORITE TOKEN ETH/);
+    assert.doesNotMatch(cover, /points|Fills|AURA/i);
+    assert.doesNotMatch(cover, /Arcus|TxFlow|RISEx|Hyperliquid|BULK|Pacifica/i);
+    for (const row of group.projects) assert.ok(cover.includes(projectValue(row)));
+    assert.equal(dots.filter(d => d.radius === 16).length, n < 3 ? 0 : n);
+    function checkCover(height) {
+      for (const field of ["TOTAL FEES PAID", "FAVORITE TOKEN"]) {
+        assert.ok(textPositions.get(field).y > height - 190);
+        assert.match(textPositions.get(field).font, /28px/);
+      }
+      if (n < 3) return;
+      const { cx, cy, radius, axes } = roseLayout(group.projects, height);
+      const spokes = strokes.filter(([x, y]) => x === cx && y === cy);
+      assert.deepEqual(spokes, axes.map(({ dx, dy }) => [cx, cy, cx + dx * radius, cy + dy * radius]));
+    }
+    checkCover(2050);
     const details = await draw(group, "all", true, "horizon");
-    assert.ok(details.includes("$599.15") && details.includes("ETH"));
-    if (n > 1) for (const row of group.projects) assert.ok(details.includes(pointLabel(row)));
+    assert.ok(details.includes("$524.38") && details.includes("ETH"));
+    assert.equal(await draw(group, "all", false, "horizon", true), cover);
+    checkCover(1920);
+    assert.equal(await draw(group, "all", true, "horizon", true), details);
+    for (const row of group.projects) {
+      assert.ok(details.includes(pointLabel(row)));
+      assert.ok(!details.includes(pnlLabel(row.realizedPnl)));
+    }
   }
   const pointPrint = await draw(onlyPoints, "all", false, "horizon");
   assert.match(pointPrint, /75 Entropy points.*500 AURA/);
   assert.doesNotMatch(pointPrint, /\$0|TRADING VOLUME|Fills|Fees paid/);
+  const singlePointPrint = await draw(onlyPoints, "bulk", false, "horizon");
+  assert.match(singlePointPrint, /AURA 500/);
+  assert.doesNotMatch(singlePointPrint, /Top tokens|Active day|Daily volume|Fees paid|Realized PnL/);
   const feePrint = await draw(buildWrappedReport([], {}, ["variational"], { variational: { feesPaid: "22.5", tokens: [] } }), "all", false, "horizon");
-  assert.match(feePrint, /FEES PAID \$22.50/);
+  assert.match(feePrint, /FEES PAID.*\$22.50/);
   assert.doesNotMatch(feePrint, /VOLUME|Fills|Favorite/);
+  const pnlOnly = buildWrappedReport([], {}, ["extended"], {}, { extended: "-0.25" });
+  assert.equal(projectValue(pnlOnly.projects[0]), "—");
+  const privatePnl = buildWrappedReport(scans, { arcus: 14, bulk: 44 }, ["arcus", "bulk"], {}, { arcus: "-4753.27", bulk: "6742" });
+  for (const style of ["horizon", "studio"]) {
+    const card = await draw(pnlOnly, "extended", false, style);
+    assert.doesNotMatch(card, /0\.25|fees paid|trading volume|Fills/i);
+    for (const id of ["arcus", "bulk", "all"]) {
+      const print = await draw(privatePnl, id, true, style);
+      assert.doesNotMatch(print, /4,753|6,742/);
+      assert.match(print, /Manual points/i);
+    }
+    const missing = buildWrappedReport([], {}, ["extended"], { extended: { tokens: [{token:"BTC", volume:"180"}] } });
+    const partial = await draw(missing, "all", false, style);
+    assert.match(partial, /Fees paid\s+—/i);
+    assert.match(partial, /Partial data/i);
+    assert.equal(partial, await draw(missing, "extended", false, style));
+  }
 });
 
 test("sample and report downloads have distinct filenames for the summary and every project", () => {
@@ -388,6 +695,8 @@ test("sample and report downloads have distinct filenames for the summary and ev
     const name = id === "entropy" ? "hyperliquid" : id;
     assert.equal(cardFilename(id, WRAPPED_END), `farm-wrapped-2026-${name}.png`);
     assert.equal(cardFilename(id, null), `farm-wrapped-2026-sample-${name}.png`);
+    assert.equal(cardFilename(id, WRAPPED_END, true), `farm-wrapped-2026-${name}-story.png`);
+    assert.equal(cardFilename(id, null, true), `farm-wrapped-2026-sample-${name}-story.png`);
     filenames.add(cardFilename(id, WRAPPED_END));
     filenames.add(cardFilename(id, null));
   }
@@ -439,12 +748,14 @@ test("Arcus sums separate subaccounts and retains the final microsecond of 2026"
     const query = new URL(url).searchParams;
     const accountIndex = query.get("accountIndex");
     const createdAt = String(WRAPPED_END * 1000 - 1);
-    const fill = { accountIndex, address: evm, createdAt, marketDisplayName: "ETH-USD", tradeId: "1", side: "BUY", role: "TAKER", size: "2", price: "11", fee: "0.01" };
-    return Response.json({ fills: Number(accountIndex) < 2 && query.get("to") === createdAt ? [fill] : [] });
+    const fill = { accountIndex, address: evm, createdAt, marketDisplayName: "ETH-USD", tradeId: "1", side: "BUY", role: "TAKER", size: "2", price: "11", fee: "0.01", closedPnl: "-0.01" };
+    const row = accountIndex === "1" ? { ...fill, role: "", liquidation: { method: "LIQUIDATION" }, closedPnl: "-3.08" } : fill;
+    return Response.json({ fills: Number(accountIndex) < 2 && query.get("to") === createdAt ? [row] : [] });
   });
   const scan = await readWrapped("arcus", evm, new AbortController().signal, WRAPPED_END + 1);
   assert.deepEqual(scan.days, [day(364, "44", 2)]);
   assert.deepEqual(scan.tokens, [{ token: "ETH", volume: "44" }]);
+  assert.equal(scan.realizedPnl, "-3.09");
   assert.equal(scan.feesPaid, "0.02");
   assert.ok(!JSON.stringify(scan).includes(evm));
 });
@@ -464,6 +775,7 @@ test("one Hyperliquid scan splits native, io and xyz perps, ignoring spot, outco
   assert.equal(scan.status, "complete");
   assert.deepEqual(scan.days, [day(0, "705", 3)]);
   assert.deepEqual(scan.hyperliquidVolumes, { native: "345", io: "240", xyz: "120" });
+  assert.equal(scan.realizedPnl, "0.38");
   assert.deepEqual(scan.tokens, [{ token: "BTC", volume: "345" }, { token: "SNDK", volume: "360" }]);
   assert.equal(scan.feesPaid, "0.02");
   assert.equal(mock.mock.calls.length, 1);
@@ -525,11 +837,12 @@ test("only matching wallet types reach each project, failed calls preserve other
     return Response.json({ project, status: "complete", days: [], points: 250 });
   });
   const progress = [];
-  const scans = await scanWallets([evm, solana], ["bulk", "extended", "variational", "pacifica"], new AbortController().signal, n => progress.push(n));
+  const selected = ["bulk", "extended", "variational", "pacifica"];
+  const scans = await scanWallets([evm, solana], selected, new AbortController().signal, n => progress.push(n));
   assert.deepEqual(calls, [["/api/wrapped", "bulk", solana], ["/api/wrapped", "extended", evm],
     ["/api/wrapped", "pacifica", evm], ["/api/wrapped", "pacifica", solana]]);
   assert.deepEqual(progress, [0, 1, 2, 3, 4]);
-  const report = buildWrappedReport(scans);
+  const report = buildWrappedReport(scans, {}, selected);
   assert.equal(report.total.partial, true);
   assert.equal(report.projects.find(row => row.id === "extended").points, 250);
   assert.equal(report.projects.find(row => row.id === "pacifica").volume, "24");

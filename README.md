@@ -7,7 +7,7 @@ chooser or run `npm run dev` and visit [the local page](http://127.0.0.1:3000/wr
 The carousel shows labeled samples until cards are generated.
 
 Paste public addresses separated by whitespace, commas or semicolons. EVM addresses
-are checked on selected projects among Arcus, TxFlow, RISEx and Entropy.
+are checked on selected projects among Arcus, TxFlow, RISEx and Hyperliquid.
 BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses.
 Repeated EVM addresses count once regardless of case.
 Solana addresses are case-sensitive. Each project receives only compatible addresses
@@ -40,30 +40,63 @@ symbol with the highest combined USD volume. Equal totals use alphabetical order
 Market variants such as BTC-USD and BTC/USDC share a total across all included
 wallets and projects. Each fill contributes once.
 
-Use **Add points** before or after a scan to enter a total per selected project
-across all wallets. Points alone also work without addresses. Manual totals stay
+Project cards in **Breakdown** show the active day count, longest streak of consecutive UTC days
+and highest volume month. The card ranks up to three tokens across selected
+wallets. The first token is the favorite. The highlighted share uses total
+recorded volume, including other and unidentified tokens. On Hyperliquid, a
+larger deployment can take the leading token's place in the highlight. Native
+perpetuals alone fall back to the top token. Partial cards use available fills.
+The share and the ranking are omitted on cards with only points.
+
+Wrapped hides PnL in the interface, image descriptions and all exports.
+Scans still calculate realized trading PnL after fees and rebates when data
+is available. Wrapped excludes unrealized changes and does not add funding.
+Arcus, RISEx and Pacifica use their reported fill PnL. TxFlow and Hyperliquid
+report trading fees separately, so Wrapped subtracts the signed execution fee
+once per fill. For BULK, Wrapped estimates realized PnL using
+[average entry prices](https://docs.bulk.trade/bulk-exchange/Price-Indices#entry-price)
+per account and market. It replays the complete history to establish the
+starting position, then counts only 2026 gains, losses and fees.
+
+Use **Project points** before or after a scan to enter a total per selected project
+across all wallets. Points also work without addresses. Manual totals stay
 in page memory and can be edited without another API request. Zero is displayed
-explicitly. Clear a field to remove its manual value. Use a dot or comma for
-decimals and omit digit grouping. Points, BULK AURA and Extended Xpoints appear
-on each project card and in the optional summary breakdown.
+explicitly. Clear a field to restore the calculated
+value where available. Use a dot or comma for
+decimals and omit digit grouping. Points and BULK AURA appear in **Breakdown**
+on both project cards and the summary. Cards without volume show points automatically.
 
-Use **Manual trades** for [Variational Omni](https://omni.variational.io/) and
-Extended on the public site. Enter 2026 fees once and add volume by ticker,
-or enter a single total with an empty ticker. Unassigned volume contributes
-only to volume totals. The manual form never sends data to an exchange.
-Fills, days, streaks and peak months come from dated executions only.
-
-The browser renders one summary and one card per project with activity or points.
-The summary shows total trading volume and the logo of every included project.
-Select **Breakdown** to include project details in the preview, PNG and ZIP.
+The browser renders one PERP Wrapped card per project with activity or points.
+Reports with two or more projects also get a summary and a ZIP download.
+The summary highlights total trading volume above the project logos. Total
+fees and the favorite token, when available, appear at the bottom.
+The radar at the top of the tree uses a linear scale from zero at the center
+to the largest recorded project volume at the outer ring. Missing volumes
+have no marker. Comparisons with fewer than three known volumes
+use horizontal bars. The sample label appears in the
+preview controls and filenames. Exports omit the page footer.
+Project posters show trading volume, fees and the favorite token when known.
+Volumes of at least a million dollars use compact notation on those posters.
+Select **Breakdown** to see full dollar figures, top tokens, activity and
+Hyperliquid market volumes. This changes both the preview and the PNG and ZIP downloads.
 Reports without volume show the breakdown automatically.
 Use **Download PNG** below the card or in the enlarged preview to save the
-current 1080 × 1350 image. **Download ZIP** saves all sample cards, with
+current image. The default is 1080 × 2050. Select **9:16** for 1080 × 1920
+Stories. This setting also applies to copied images and every card in the
+ZIP. Story filenames end in `-story.png`. **Download ZIP** saves all sample cards, with
 `sample-` in each filename. Generated reports have **Copy image** and
 **Download all cards (.zip)** for the full set.
-Cards and filenames omit wallet addresses.
+Cards and filenames omit wallet addresses. The renderer uses the supplied
+PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks, Manrope
+and DM Mono from `public/wrapped/kit/`. Both font licenses are under `fonts/`
+there. RISEx, BULK and Pacifica use the site's existing marks. Each logo is
+centered on the tree using its visible bounds. Statistics come from the
+selected report. The kit's demo values and editor are not part of the app.
 
-### Optional Extended connection for local development
+### Optional Extended API for local development
+
+Extended is available only through direct local API requests. The Wrapped
+project picker, examples and exports use the six projects listed above.
 
 [Extended's API](https://api.docs.extended.exchange/) requires authentication
 for trade history and rewards. To enable it locally, set
@@ -75,9 +108,8 @@ address can read that wallet's aggregate activity. Never include signing keys.
 
 The server queries only configured wallets, paginates perpetual trades per
 subaccount, and reads the client's rewards once per wallet, using the first key.
-It sums Xpoints for epochs ending in 2026 through the scan time. A manual
-Xpoints total overrides the fetched value. Clearing it restores the fetched
-total. Only included subaccounts contribute to trade totals.
+It sums Xpoints for epochs ending in 2026 through the scan time.
+Only included subaccounts contribute to trade totals.
 
 ## Variational premarket valuation
 

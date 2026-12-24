@@ -1,10 +1,10 @@
 import { parse } from "lossless-json";
-import { collectBulkHistory, normalizeBulkFill } from "./bulk-wallet";
+import { anchorBulkFills, collectBulkHistory, normalizeBulkFill, type BulkFill } from "./bulk-wallet";
 import { collectEntropyHistory, normalizeHyperliquidPerpFill } from "./entropy-wallet";
 import { riseFill, riseMarketNames, riseRecord, scanRisex } from "./risex-wallet";
-import { collectTxHistory, normalizeTxFill, txRecord } from "./txflow-wallet";
+import { collectTxHistory, normalizeTxFill, txAtoms, txRecord, txUsd, type TxFill } from "./txflow-wallet";
 import { collectFills, verifyEmptyPointsWeeks, type WalletFill } from "./wallet-analytics";
-import { hyperliquidGroup, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedProject, type WrappedScan } from "./farm-wrapped";
+import { hyperliquidGroup, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedFill, type WrappedProject, type WrappedScan } from "./farm-wrapped";
 import { readExtended } from "./farm-wrapped-extended";
 import { readPacifica } from "./farm-wrapped-pacifica";
 
@@ -68,7 +68,7 @@ export async function readWrapped(
     const scan = await collectTxHistory((offset, endTimeMs) => history("https://rpc.txflow.com/info", {
       type: "userFills", user: address, accountType: ["perp"], startTimeMs: from, endTimeMs, limit: 300, offset,
     }), normalizeTxFill, { from, to, limit: 300, maxPages: 80, windowLimit: 2000 });
-    return tradingActivity(project, scan.rows, to, scan.status);
+    return tradingActivity(project, scan.rows.map(netFill), to, scan.status);
   }
 
   if (project === "risex") {
@@ -82,8 +82,10 @@ export async function readWrapped(
     const names = scan.rows.length
       ? await history("https://api.rise.trade/v1/markets").then(value => riseMarketNames(riseRecord(value).data)).catch(() => null)
       : null;
+    // RISEx includes the fee in realized_pnl. Its fallback zero is not a reported result.
     return tradingActivity(project, scan.rows.map(fill => ({
       ...fill, market: names?.get(fill.instrument) ?? "",
+      realizedPnl: fill.closedPnlKnown ? fill.closedPnl : undefined,
     })), to, scan.status);
   }
 
@@ -93,18 +95,53 @@ export async function readWrapped(
     const scan = await collectEntropyHistory(cursor => history("https://api.hyperliquid.xyz/info", {
       type: "userFillsByTime", user: address, startTime: Math.max(cursor, from), endTime: to, aggregateByTime: false,
     }), normalize, { to, limit: 2000, maxPages: 8, kind: "fills" });
-    return tradingActivity(project, scan.rows, to, scan.retentionLimited ? "partial" : scan.status);
+    return tradingActivity(project, scan.rows.map(netFill), to, scan.retentionLimited ? "partial" : scan.status);
   }
 
   const scan = await collectBulkHistory(cursor => history("https://mainnet-api1.bulk.trade/api/v1/account", {
     type: "fills", user: address, limit: 5000, ...(cursor ? { cursor } : {}),
   }), row => normalizeBulkFill(row, address));
-  return tradingActivity(project, scan.rows, to, scan.status);
+  return tradingActivity(project, scan.status === "complete" ? bulkTradingFills(scan.rows) : scan.rows, to, scan.status);
+}
+
+// TxFlow and Hyperliquid report the price change separately from the signed fee.
+function netFill(fill: TxFill): WrappedFill {
+  const { time, market, notional, fee, feeToken } = fill;
+  const realizedPnl = txUsd(txAtoms(fill.closedPnl) - txAtoms(fee));
+  return { time, market, notional, fee, feeToken, realizedPnl };
+}
+
+// BULK has no realized field. Replay complete history, including pre-2026 entries,
+// using the average cost of each account/market. Only the year's cash flows are summed.
+function bulkTradingFills(fills: BulkFill[]): WrappedFill[] {
+  const positions = new Map<string, { size: bigint; cost: bigint }>();
+  const zero = BigInt(0);
+  return anchorBulkFills(fills, null, false).map(fill => {
+    const { time, market, instrument, notional, fee, feeToken } = fill;
+    const position = positions.get(instrument) ?? { size: zero, cost: zero };
+    const amount = txAtoms(fill.size), value = txAtoms(notional);
+    const buy = fill.side === "BUY";
+    let realized = -txAtoms(fee);
+    if (position.size === zero || (position.size > zero) === buy) {
+      position.cost += value;
+    } else {
+      const open = buy ? -position.size : position.size;
+      const closed = amount < open ? amount : open;
+      const basis = position.cost * closed / open;
+      const proceeds = value * closed / amount;
+      realized += buy ? basis - proceeds : proceeds - basis;
+      position.cost = amount > open ? value - proceeds : position.cost - basis;
+    }
+    position.size += buy ? amount : -amount;
+    positions.set(instrument, position);
+    return { time, market, notional, fee, feeToken, realizedPnl: txUsd(realized) };
+  });
 }
 
 function arcusResult(fills: WalletFill[], status: WrappedScan["status"], to: number): WrappedScan {
   return tradingActivity("arcus", fills.map(fill => ({
     time: Math.floor(fill.createdAtMicros / 1000), notional: fill.notionalUsd,
     fee: fill.feeUsd, feeToken: "USD", market: fill.market,
+    realizedPnl: fill.closedPnl, // Arcus already includes the fee in closedPnl.
   })), to, status);
 }

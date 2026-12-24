@@ -1,5 +1,5 @@
 import type { CardId, WrappedReport } from "@/lib/farm-wrapped";
-import { type Logo, volumeLabel } from "./card-format";
+import { type Logo, cardHeight, cardTitle, feeLabel, volumeLabel } from "./card-format";
 
 export function drawSummary(
   ctx: CanvasRenderingContext2D, report: WrappedReport, logo: Logo, colors: Record<CardId, string>,
@@ -67,11 +67,11 @@ export function drawSummary(
   }
 
   ctx.fillStyle = "#06050d";
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, 1080, cardHeight);
   glow(82, 420, 525, "#5338bd49");
   glow(935, 170, 525, "#8445fb3b");
   glow(540, 427, 500, "#663ae237");
-  glow(540, 1305, 760, "#42207982");
+  glow(540, 1780, 760, "#42207982");
   // Fixed positions keep the exported sky identical to the preview.
   for (let i = 1; i <= 145; i++) {
     const x = (i * 677) % 1080, y = (i * i * 13 + 57) % 629;
@@ -83,38 +83,27 @@ export function drawSummary(
   if (year) {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    ctx.drawImage(year, 24, 35, 1032, 688);
+    ctx.drawImage(year, 24, 192, 1032, 688);
     ctx.restore();
   } else {
-    text("2026", 375, 345, "#cfbaff", -0.055);
+    text("2026", 524, 345, "#cfbaff", -0.055);
   }
-  text("Farm Wrapped", 101, 66, "#faf8ff", -0.045);
-  text("TOTAL TRADING VOLUME", 700, 37, "#d4c7fc", 0.105);
-  const foil = ctx.createLinearGradient(500, 755, 523, 921);
+  text(cardTitle, 133, 66, "#faf8ff", -0.045);
+  if (note) text(note, 216, 31, "#cec9df", 0);
+  text("TOTAL TRADING VOLUME", 1040, 37, "#d4c7fc", 0.105);
+  const foil = ctx.createLinearGradient(500, 1127, 523, 1293);
   foil.addColorStop(0, "#ffffff");
   foil.addColorStop(0.44, "#f7f4ff");
   foil.addColorStop(1, "#bea4ff");
-  text(volumeLabel(report.total.volume), 841, 193, foil, -0.033);
+  text(volumeLabel(report.total.volume), 1200, 164, foil, -0.033);
+  text("Total fees paid  " + feeLabel(report.total.feesPaid), 1380, 44, "#ede6ff", -0.02);
 
   const count = report.projects.length;
   const gap = Math.min(196, 970 / count);
   const radius = Math.min(84, gap * 0.424);
-  hairline(1071, 1060, "#cab1ff99");
+  hairline(1720, 1060, "#cab1ff99");
   for (let i = 0; i < count; i++) {
-    medallion(i, 540 + (i - (count - 1) / 2) * gap, 1071, radius);
+    medallion(i, 540 + (i - (count - 1) / 2) * gap, 1720, radius);
   }
 
-  hairline(1211, 1050, "#baafff59");
-  ctx.fillStyle = colors.all;
-  [14, 25, 36].forEach((height, index) => ctx.fillRect(65 + index * 13, 1299 - height, 8, height));
-  ctx.textAlign = "left";
-  ctx.letterSpacing = "-1px";
-  ctx.font = "700 36px Satoshi, sans-serif";
-  ctx.fillStyle = "#faf8ff";
-  ctx.fillText("Perp tools", 115, 1283, 250);
-  ctx.textAlign = "right";
-  ctx.letterSpacing = "0px";
-  ctx.font = "500 29px Satoshi, sans-serif";
-  ctx.fillStyle = "#cec9df";
-  ctx.fillText(note, 1016, 1283, 687);
 }

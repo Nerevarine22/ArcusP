@@ -17,6 +17,8 @@ function execution(row: Record<string, unknown>, to: number): WrappedFill | null
   if (amount <= BigInt(0) || price <= BigInt(0)) throw new Error("Invalid Pacifica trade size.");
   return {
     time, market: row.symbol, fee: txUsd(txAtoms(row.fee)), feeToken: "USD",
+    // The trade event already accounts for the execution fee.
+    realizedPnl: typeof row.pnl === "string" && /^-?\d{1,40}(\.\d{1,18})?$/.test(row.pnl) ? row.pnl : undefined,
     notional: txUsd((amount * price + scale / BigInt(2)) / scale),
   };
 }

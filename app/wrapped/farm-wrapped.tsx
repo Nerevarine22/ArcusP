@@ -4,23 +4,23 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   acceptsWallet, buildWrappedReport, parseWallets, parseWrappedPoints, pointUnit, projectNames, wrappedProjects,
-  type CardId, type ManualPoints, type ManualProject, type ManualTrading, type WalletScan, type WrappedProject, type WrappedReport,
+  type CardId, type ManualPoints, type WalletScan, type WrappedProject, type WrappedReport,
 } from "@/lib/farm-wrapped";
-import { cardFilename, downloadCards, example, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
+import { cardFilename, cardIds, downloadCards, example, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
 import { Icon, ProjectIcon } from "./icons";
+import { cardHeight, cardWidth, posterVolume, storyHeight, tokenRows, volumeHighlight } from "./card-format";
 import { scanWallets } from "./scan";
-import { TradingEditor } from "./trading-editor";
 import styles from "./wrapped.module.css";
 
 type Result = { report: WrappedReport; scans: WalletScan[]; at: number; selected: WrappedProject[] };
 type EditControls = {
-  points: ManualPoints; trading: ManualTrading; extendedEnabled: boolean;
-  editPoints: (ids: WrappedProject[]) => void; editTrading: (ids: ManualProject[]) => void;
+  points: ManualPoints;
+  editTotals: (ids: WrappedProject[]) => void;
 };
 
 type ViewControls = { view: CardView; setView: (next: CardView) => void };
 
-function Header({ extendedEnabled }: { extendedEnabled: boolean }) {
+function Header() {
   const dialog = useRef<HTMLDialogElement>(null);
   return <header className={styles.header}>
     <Link href="/" className={styles.brand} aria-label="Perp tools">
@@ -43,51 +43,45 @@ function Header({ extendedEnabled }: { extendedEnabled: boolean }) {
       <h3>Trading activity in 2026</h3>
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
       <p>Arcus covers subaccounts 0–9. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
+      <p>Longest streak counts consecutive active days. Peak month is the month with the highest recorded trading volume.</p>
+      <p>Reports with two or more projects include a summary card. Each axis shows one project's trading volume. The outer ring represents the highest project volume. Comparisons with fewer than three recorded volumes use bars. A dash means the volume is unavailable.</p>
       <h3>Hyperliquid markets</h3>
-      <p>The Hyperliquid card combines native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
+      <p>The Hyperliquid card combines native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Select Breakdown to see their separate volumes. Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
       <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load. Manual points apply to Entropy only.</p>
       <h3>Fees and favorite tokens</h3>
-      <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded. A favorite token has the most trading volume in USD across the selected wallets. Ties are sorted alphabetically.</p>
+      <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded.</p>
+      <p>Breakdown shows up to three tokens ranked by USD volume across the selected wallets. The first is your favorite. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>
+      <p>In Breakdown the highlighted percentage shows the leading token's share of volume. On Hyperliquid, a larger market group can take its place. Partial cards use only the records loaded.</p>
       <h3>Downloads</h3>
-      <p>Download PNG saves the current card. The ZIP contains the summary and all project cards. Select Breakdown to include project details on the summary.</p>
+      <p>Download PNG saves the current card. For multiple projects, you can download all cards in a ZIP. Choose 9:16 for Stories (1080 × 1920). The default size is 1080 × 2050.</p>
+      <p>Breakdown adds detailed statistics and full dollar amounts for volumes of $1 million or more. Both settings apply to the preview and downloads.</p>
       <h3>Project points</h3>
-      <p>Enter one total per project across all wallets. Points stay in this tab and appear on each project card. Select Breakdown to show them on the summary. Cards with points alone use the breakdown automatically.</p>
-      <h3>Variational Omni and Extended</h3>
-      <p>Use Manual trades to enter fees and volume by token for Variational Omni{!extendedEnabled && " and Extended"}. Fills, active days and streaks use wallet history only.</p>
-      {extendedEnabled && <p>Extended includes perpetual trades and Xpoints for configured accounts. Manual Xpoints override the API total.</p>}
+      <p>Enter one total per project across all wallets. Points stay in this tab. Select Breakdown to include them on the summary and project cards. If there is no trading volume, the cards show points automatically.</p>
     </dialog>
   </header>;
 }
 
-function EditButtons({ selected, controls, disabled, reset }: {
+function TotalsButton({ selected, controls, disabled, reset }: {
   selected: WrappedProject[]; controls: EditControls; disabled: boolean; reset: () => void;
 }) {
   const count = selected.filter(id => controls.points[id] !== undefined).length;
-  const manual = (["variational", "extended"] as const).filter(id => selected.includes(id) && (id !== "extended" || !controls.extendedEnabled));
-  return <div className={styles.editButtons}>
-    <button type="button" className={styles.pointsButton} aria-haspopup="dialog" disabled={disabled || !selected.length}
-      onClick={() => { reset(); controls.editPoints(selected); }}>
-      <Icon name="points" />{count ? "Edit points" : "Add points"}{count > 0 && <span>{count}</span>}
-      <Icon name="next" size={16} />
-    </button>
-    {manual.length > 0 && <button type="button" className={styles.pointsButton} aria-haspopup="dialog" disabled={disabled}
-      onClick={() => { reset(); controls.editTrading(manual); }}>
-      <Icon name="trade" size={16} />{manual.some(id => controls.trading[id]) ? "Edit trades" : "Manual trades"}
-      <Icon name="next" size={16} />
-    </button>}
-  </div>;
+  return <button type="button" className={styles.pointsButton} aria-haspopup="dialog" disabled={disabled || !selected.length}
+    onClick={() => { reset(); controls.editTotals(selected); }}>
+    <Icon name="points" />Project points{count > 0 && <span>{count}</span>}
+    <Icon name="next" size={16} />
+  </button>;
 }
 
-function PointEditor({ selected, points, apply, close }: {
-  selected: WrappedProject[]; points: ManualPoints; apply: (values: ManualPoints) => void; close: () => void;
+function TotalsEditor({ selected, points, report, apply, close }: {
+  selected: WrappedProject[]; points: ManualPoints; report?: WrappedReport;
+  apply: (points: ManualPoints) => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = wrappedProjects.filter(id => selected.includes(id));
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    Object.fromEntries(ids.map(id => [id, String(points[id] ?? "")])));
+  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(ids.map(id => [id, String(points[id] ?? "")])));
   useEffect(() => { dialog.current?.showModal(); }, []);
   const next = { ...points };
-  const invalid: WrappedProject[] = [];
+  const invalid: string[] = [];
   for (const id of ids) {
     const value = parseWrappedPoints(draft[id] ?? "");
     if (value === null) invalid.push(id);
@@ -103,22 +97,29 @@ function PointEditor({ selected, points, apply, close }: {
     }}>
       <button type="button" className={styles.close} aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       <h2 id="points-title">Project points</h2>
-      <p>Enter one total per project across all wallets. Use a dot or comma for decimals and omit thousands separators.</p>
+      <p>Enter one 2026 total per project across all wallets. Clear a field to use the available project data.</p>
       <div className={styles.pointFields}>
-        {ids.map(id => <div key={id}>
-          <label htmlFor={"points-" + id}><ProjectIcon id={id} />{id === "entropy" ? pointUnit(id) : projectNames[id] + " " + pointUnit(id)}</label>
-          <input id={"points-" + id} inputMode="decimal" autoComplete="off" spellCheck={false}
-            value={draft[id] ?? ""} placeholder="Optional"
-            aria-invalid={invalid.includes(id)} aria-describedby={invalid.includes(id) ? "points-error" : undefined}
-            onChange={event => setDraft({ ...draft, [id]: event.target.value })} />
-        </div>)}
+        <div aria-hidden="true"><span>Project</span><span>Points</span></div>
+        {ids.map(id => {
+          const row = report?.projects.find(item => item.id === id);
+          const unit = pointUnit(id);
+          const name = projectNames[id];
+          return <div key={id}>
+            <span><ProjectIcon id={id} /><span>{name}{unit !== "points" && <small>{unit}</small>}</span></span>
+            <input id={"points-" + id} aria-label={id === "entropy" ? unit : name + " " + unit}
+              inputMode="decimal" autoComplete="off" spellCheck={false} value={draft[id] ?? ""}
+              placeholder={row?.points !== undefined ? String(row.points) : "Optional"}
+              aria-invalid={invalid.includes(id)} aria-describedby={invalid.includes(id) ? "points-error" : undefined}
+              onChange={event => setDraft({ ...draft, [id]: event.target.value })} />
+          </div>;
+        })}
       </div>
       {invalid.length > 0 && <div id="points-error" role="alert" className={styles.feedback}>
-        Enter zero or a positive number with up to 15 digits and 6 decimal places.
+        Enter zero or more, with up to 15 digits and 6 decimal places. Omit thousands separators.
       </div>}
       <div className={styles.pointActions}>
         <button type="button" onClick={() => setDraft({})}>Clear all</button>
-        <button type="submit" disabled={!!invalid.length} className={styles.primary}>Apply points</button>
+        <button type="submit" disabled={!!invalid.length} className={styles.primary}>Apply totals</button>
       </div>
     </form>
   </dialog>;
@@ -132,10 +133,6 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
   const controller = useRef<AbortController | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const { wallets, duplicates, invalid } = parseWallets(input);
-  const manualSources = [
-    selected.includes("variational") && "Variational Omni",
-    selected.includes("extended") && !controls.extendedEnabled && "Extended",
-  ].filter(Boolean).join(" and ");
   useEffect(() => () => controller.current?.abort(), []);
 
   async function paste() {
@@ -153,17 +150,15 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     event.preventDefault();
     if (progress) return;
     if (!selected.length) return setMessage("Select at least one project.");
-    const sources = selected.filter(id => id !== "variational" && (id !== "extended" || controls.extendedEnabled));
-    const entered = selected.some(id => controls.points[id] !== undefined || ((id === "variational" || id === "extended") && controls.trading[id]));
-    if (!sources.length && !entered) return setMessage("Add points or manual trades for the selected projects.");
+    const entered = selected.some(id => controls.points[id] !== undefined);
     if (invalid.length || (!wallets.length && !entered)) {
       setMessage(invalid.length
         ? "Address " + invalid[0] + " is invalid. Use a public EVM or Solana address."
-        : "Enter a public wallet address, points or manual trades.");
+        : "Enter a public wallet address or project points.");
       field.current?.focus();
       return;
     }
-    const skipped = sources.length && wallets.find(wallet => !sources.some(project => acceptsWallet(project, wallet)));
+    const skipped = wallets.find(wallet => !selected.some(project => acceptsWallet(project, wallet)));
     if (skipped) return setMessage(skipped.startsWith("0x")
       ? "Select an EVM project for the 0x addresses." : "Select BULK or Pacifica for the Solana addresses.");
 
@@ -171,16 +166,16 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     const request = new AbortController();
     controller.current = request;
     try {
-      const scans = wallets.length && sources.length ? await scanWallets(wallets, sources, request.signal, (done, total) => setProgress({ done, total })) : [];
+      const scans = wallets.length ? await scanWallets(wallets, selected, request.signal, (done, total) => setProgress({ done, total })) : [];
       if (request.signal.aborted) return;
-      const report = buildWrappedReport(scans, controls.points, selected, controls.trading);
+      const report = buildWrappedReport(scans, controls.points, selected);
       if (report.projects.length) {
         onResult({ report, scans, at: Date.now(), selected });
       } else {
         const incomplete = selected.filter(id => scans.some(({ scan }) => scan.project === id && scan.status !== "complete"));
         setMessage(incomplete.length
           ? "No activity found in the available records. Could not fully check " + incomplete.map(id => projectNames[id]).join(", ") + ". Try again."
-          : "No activity found. You can add points manually to create cards.");
+          : "No activity found. Enter project points to create cards.");
       }
     } catch {
       if (!request.signal.aborted) setMessage("Could not load activity. Try again.");
@@ -191,7 +186,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
 
   return <form onSubmit={submit} className={styles.form}>
     <h1>Farm Wrapped <span>2026</span></h1>
-    <p className={styles.intro}>Create a summary and a card for each project with your trading volume, fees and points.</p>
+    <p className={styles.intro}>Create cards with your trading volume, fees and favorite token. Select Breakdown for points and trading details.</p>
     <div className={styles.legend}>
       <label htmlFor="wallets"><Icon name="wallet" />Wallet addresses</label>
       {wallets.length > 0 && <span className={styles.count}>{wallets.length}</span>}
@@ -226,12 +221,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
         </button>;
       })}
     </div>
-    <EditButtons selected={selected} controls={controls} disabled={!!progress} reset={() => setMessage("")} />
-    {(manualSources || selected.includes("extended")) && <p className={styles.sourceHint}>
-      <Icon name="info" size={15} />
-      <span>{manualSources && "Enter trades manually for " + manualSources + ". "}
-        {selected.includes("extended") && controls.extendedEnabled && "Extended checks configured accounts only."}</span>
-    </p>}
+    <TotalsButton selected={selected} controls={controls} disabled={!!progress} reset={() => setMessage("")} />
     <div id="wrapped-feedback" role="status" className={styles.feedback}>
       {message || (duplicates > 0 && "Repeated addresses count once.")}
     </div>
@@ -275,16 +265,18 @@ function CardList({ result, current, select, edit, controls, view }: {
   const { report, scans, at } = result;
   const summaryValue = hasVolume(report.total) ? volumeLabel(report.total.volume) : "Summary";
   const { busy, message, saveAll, reset } = useCardArchive(report, at, view);
-  const ids = wrappedProjects.filter(id => scans.some(({ scan }) => scan.project === id) || report.projects.some(row => row.id === id));
+  const cards = cardIds(report);
+  const ids: CardId[] = wrappedProjects.filter(id => scans.some(({ scan }) => scan.project === id) || cards.includes(id));
+  if (cards.includes("all")) ids.unshift("all");
   return <div className={styles.results}>
     <div>
       <button type="button" className={styles.edit} onClick={edit}><Icon name="back" /> Edit wallets</button>
       <h1>Farm Wrapped <span>2026</span></h1>
-      <p className={styles.intro} role="status">{report.projects.length + 1} cards{report.total.wallets === 0 && " from manual entries"}</p>
-      <EditButtons selected={result.selected} controls={controls} disabled={busy} reset={reset} />
+      <p className={styles.intro} role="status">{cards.length === 1 ? "1 card" : cards.length + " cards"}{report.total.wallets === 0 && " from manual entries"}</p>
+      <TotalsButton selected={result.selected} controls={controls} disabled={busy} reset={reset} />
     </div>
     <div className={styles.list}>
-      {(["all" as const, ...ids]).map(id => {
+      {ids.map(id => {
         const project = report.projects.find(row => row.id === id);
         const scansForId = scans.filter(row => row.scan.project === id);
         const missing = scansForId.some(row => row.scan.status !== "complete");
@@ -301,9 +293,9 @@ function CardList({ result, current, select, edit, controls, view }: {
       })}
     </div>
     {report.total.partial && <p className={styles.warning}>Some records, fees or tickers are missing. Totals and favorites use available data.</p>}
-    <button type="button" className={styles.primary} disabled={busy} onClick={saveAll}>
+    {cards.length > 1 && <button type="button" className={styles.primary} disabled={busy} onClick={saveAll}>
       <Icon name="download" />{busy ? "Preparing cards…" : "Download all cards (.zip)"}
-    </button>
+    </button>}
     <div role="status" className={styles.feedback}>{message}</div>
   </div>;
 }
@@ -312,14 +304,14 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   result: Result | null; current: CardId; select: (id: CardId) => void;
 }) {
   const report = result?.report ?? example;
-  const canToggle = current === "all" && hasVolume(report.total);
+  const height = view.story ? storyHeight : cardHeight;
   const at = result?.at ?? null;
-  const ids: CardId[] = ["all", ...report.projects.map(row => row.id)];
+  const ids = cardIds(report);
   const index = ids.indexOf(current);
   const [rendered, setRendered] = useState<{ blob: Blob; url: string; id: CardId; report: WrappedReport; view: CardView } | null>(null);
   const image = rendered?.id === current && rendered.report === report && rendered.view === view ? rendered : null;
   // Keep the preceding card visible while the next PNG renders, never across reports.
-  const visible = rendered?.report === report ? rendered : null;
+  const visible = rendered?.report === report && !!rendered.view.story === !!view.story ? rendered : null;
   const [error, setError] = useState(false);
   const [copyState, setCopyState] = useState("");
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -346,43 +338,56 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     } catch { setCopyState("Use PNG download"); }
   }
   const next = (change: number) => select(ids[(index + change + ids.length) % ids.length]);
-  const pngLink = <a href={image?.url} download={cardFilename(current, at)} aria-disabled={!image}
+  const pngLink = <a href={image?.url} download={cardFilename(current, at, view.story)} aria-disabled={!image}
     onClick={event => event.stopPropagation()}><Icon name="download" />Download PNG</a>;
   const currentProject = report.projects.find(row => row.id === current);
   const summary = currentProject ?? report.total;
-  const description = (canToggle && !view.breakdown ? [
+  const canToggle = hasVolume(summary);
+  const cover = current === "all" && canToggle && !view.breakdown;
+  const showPoints = view.breakdown || !canToggle;
+  const highlight = view.breakdown && currentProject && volumeHighlight(currentProject);
+  const description = (cover ? [
     result ? "" : "Sample", "All projects", summary.partial && "partial data",
-    volumeLabel(summary.volume) + " total trading volume", report.projects.map(row => projectNames[row.id]).join(", "),
+    volumeLabel(summary.volume) + " total trading volume",
+    summary.feesPaid === null ? "Total fees unavailable" : feeLabel(summary.feesPaid) + " total fees paid",
+    summary.favoriteToken && "Favorite token " + summary.favoriteToken,
+    report.projects.map(row => projectNames[row.id] + " " + (hasVolume(row) ? volumeLabel(row.volume) : "volume unavailable")).join(", "),
     result && summary.manualTrading && "manual data",
   ] : [
     result ? "" : "Sample", projectNames[current], summary.partial && "partial data",
-    hasVolume(summary) && volumeLabel(summary.volume) + " trading volume",
-    ...marketRows(currentProject ?? (report.projects.length === 1 ? report.projects[0] : undefined))
+    canToggle && (view.breakdown ? volumeLabel(summary.volume) : posterVolume(summary.volume)) + " trading volume",
+    highlight && highlight.value + " " + highlight.label,
+    ...marketRows(view.breakdown ? currentProject : undefined)
       .map(row => row.name + " " + (row.value === "—" ? "no data" : row.value)),
     summary.feesPaid !== null && feeLabel(summary.feesPaid) + " fees paid",
     summary.favoriteToken && "Favorite token " + summary.favoriteToken,
-    summary.fills && summary.fills + " fills on " + summary.days + " days",
-    currentProject && summary.fills && "Longest streak of " + summary.streak + " days, highest volume in " + summary.peakMonth,
-    currentProject && pointLabel(currentProject),
+    ...(view.breakdown && currentProject
+      ? tokenRows(summary).map(row => row.token + " " + row.value + " (" + row.percentage + ")") : []),
+    view.breakdown && summary.fills && summary.fills + " fills on " + summary.days + " days",
+    view.breakdown && currentProject && summary.fills && "Longest streak of " + summary.streak + " days, highest volume in " + summary.peakMonth,
+    showPoints && currentProject && pointLabel(currentProject),
     current === "all" && report.projects.map(row =>
       [projectNames[row.id], hasVolume(row) && volumeLabel(row.volume), pointLabel(row),
-        row.feesPaid !== null && feeLabel(row.feesPaid) + " fees", row.favoriteToken].filter(Boolean).join(" ")
+        row.feesPaid !== null && feeLabel(row.feesPaid) + " fees",
+        row.favoriteToken].filter(Boolean).join(" ")
     ).join(", "),
-    summary.manualTrading ? "manual data" : (currentProject ? [currentProject] : report.projects).some(row => row.manualPoints !== undefined) && "manual points",
+    summary.manualTrading
+      ? "manual data" : showPoints && (currentProject ? [currentProject] : report.projects).some(row => row.manualPoints !== undefined) && "manual points",
   ]).filter(Boolean).join(", ");
 
-  return <section id="wrapped-preview" className={styles.deck} aria-label={result ? "Your cards" : "Example cards"}
+  return <section id="wrapped-preview" className={styles.deck} data-story={view.story}
+    aria-label={result ? "Your cards" : "Example cards"}
     onKeyDown={event => {
-      if (preview.current?.open || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (ids.length < 2 || preview.current?.open || event.altKey || event.metaKey || event.ctrlKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         next(event.key === "ArrowLeft" ? -1 : 1);
       }
     }}>
-    <div className={styles.stack} data-project={current}
+    <div className={styles.stack} data-project={current} style={{ aspectRatio: cardWidth + " / " + height }}
       onTouchStart={event => {
         const finger = event.touches[0];
-        touch.current = event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
+        touch.current = ids.length > 1 && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
       }}
       onTouchCancel={() => { touch.current = null; }}
       onTouchEnd={event => {
@@ -395,12 +400,12 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
       <div className={styles.orbit} aria-hidden="true"><i /><i /><i /></div>
       <div className={styles.card} aria-live="polite" aria-busy={!image && !error}>
         {error ? <p role="alert">Could not render this card. Reload the page to try again.</p>
-          : visible ? <img key={visible.url} src={visible.url} width={1080} height={1350} alt={image ? description : ""} />
+          : visible ? <img key={visible.url} src={visible.url} width={cardWidth} height={height} alt={image ? description : ""} />
             : <span className={styles.loader} aria-label="Rendering card" />}
       </div>
     </div>
     <div className={styles.toolbar}>
-      <div className={styles.pager}>
+      {ids.length > 1 && <div className={styles.pager}>
         <button type="button" onClick={() => next(-1)} aria-label="Previous card"><Icon name="previous" /></button>
         <div>
           <span aria-live="polite">{result ? projectNames[current] : "Sample cards"} <b>{index + 1} / {ids.length}</b></span>
@@ -408,10 +413,13 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
             aria-pressed={id === current} onClick={() => select(id)} />)}</div>
         </div>
         <button type="button" onClick={() => next(1)} aria-label="Next card"><Icon name="next" /></button>
-      </div>
+      </div>}
       <div className={styles.cardTools} role="group" aria-label="Card preview controls">
-        {canToggle && <button type="button" aria-pressed={view.breakdown} title="Show project statistics on the summary"
+        {canToggle && <button type="button" aria-pressed={view.breakdown} title="Show detailed statistics in the preview and downloads"
           onClick={() => setView({ ...view, breakdown: !view.breakdown })}><Icon name="grid" size={16} />Breakdown</button>}
+        <button type="button" aria-label="9:16 Stories" aria-pressed={!!view.story}
+          title={view.story ? "Use the default size (1080 × 2050)" : "Use the Stories size (1080 × 1920)"}
+          onClick={() => setView({ ...view, story: !view.story })}>9:16</button>
         <button type="button" aria-label="Enlarge card" title="Enlarge card" disabled={!image}
           onClick={() => preview.current?.showModal()}><Icon name="expand" size={18} /></button>
       </div>
@@ -419,7 +427,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     <dialog ref={preview} className={styles.largeCard} aria-label="Card preview" data-lenis-prevent=""
       onClick={() => preview.current?.close()}>
       <button type="button" aria-label="Close preview"><Icon name="close" /></button>
-      {image && <img src={image.url} width={1080} height={1350} alt={description} />}
+      {image && <img src={image.url} width={cardWidth} height={height} alt={description} />}
       {pngLink}
     </dialog>
     <div className={styles.actions}>
@@ -431,26 +439,24 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   </section>;
 }
 
-export default function FarmWrapped({ extendedEnabled }: { extendedEnabled: boolean }) {
+export default function FarmWrapped() {
   const [result, setResult] = useState<Result | null>(null);
   const [current, select] = useState<CardId>("all");
   const [points, setPoints] = useState<ManualPoints>({});
   const [view, setView] = useState<CardView>({ style: "horizon", breakdown: false });
-  const [trading, setTrading] = useState<ManualTrading>({});
-  const [manual, editTrading] = useState<ManualProject[] | null>(null);
-  const [editing, editPoints] = useState<WrappedProject[] | null>(null);
-  const controls = { points, editPoints, extendedEnabled, trading, editTrading };
-  function applyValues(values: ManualPoints, trades: ManualTrading) {
+  const [editing, editTotals] = useState<WrappedProject[] | null>(null);
+  const controls = { points, editTotals };
+  function applyValues(values: ManualPoints) {
     setPoints(values);
-    setTrading(trades);
     if (!result) return;
-    const report = buildWrappedReport(result.scans, values, result.selected, trades);
+    const report = buildWrappedReport(result.scans, values, result.selected);
     if (!report.projects.length) return changeResult(null);
-    if (current !== "all" && !report.projects.some(row => row.id === current)) select("all");
+    const ids = cardIds(report);
+    if (!ids.includes(current)) select(ids[0]);
     setResult({ ...result, report });
   }
   function changeResult(next: Result | null) {
-    select("all");
+    select(next ? cardIds(next.report)[0] : "all");
     setResult(next);
     if (window.matchMedia("(max-width: 900px)").matches) window.scrollTo({ top: 0 });
   }
@@ -461,7 +467,7 @@ export default function FarmWrapped({ extendedEnabled }: { extendedEnabled: bool
     }
   }
   return <div className={styles.page} data-style={view.style}>
-    <Header extendedEnabled={extendedEnabled} />
+    <Header />
     <main className={styles.main}>
       <div className={styles.controls}>
         <div hidden={!!result}><WalletForm onResult={changeResult} controls={controls} /></div>
@@ -469,7 +475,7 @@ export default function FarmWrapped({ extendedEnabled }: { extendedEnabled: bool
       </div>
       <Deck result={result} current={current} select={select} view={view} setView={setView} />
     </main>
-    {editing && <PointEditor selected={editing} points={points} apply={values => applyValues(values, trading)} close={() => editPoints(null)} />}
-    {manual && <TradingEditor projects={manual} trading={trading} apply={values => applyValues(points, values)} close={() => editTrading(null)} />}
+    {editing && <TotalsEditor selected={editing} points={points} report={result?.report}
+      apply={applyValues} close={() => editTotals(null)} />}
   </div>;
 }

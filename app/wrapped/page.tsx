@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { hasLocalExtendedKeys } from "@/lib/farm-wrapped-extended";
 import FarmWrapped from "./farm-wrapped";
 
 export const metadata: Metadata = {
@@ -9,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function WrappedPage() {
-  return <FarmWrapped extendedEnabled={hasLocalExtendedKeys()} />;
+  return <FarmWrapped />;
 }

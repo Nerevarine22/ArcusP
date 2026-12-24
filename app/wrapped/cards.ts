@@ -2,7 +2,7 @@ import { cardBrand, type CardId, type WrappedProject, type WrappedReport } from 
 import { cardHeight, cardWidth, hasVolume, marketRows, storyHeight } from "./card-format";
 import { firTexture } from "./holiday-tree";
 import { drawHorizon } from "./horizon";
-import { kitMarks, logoColors } from "./poster-art";
+import { kitMarks, logoColors, projectBadge } from "./poster-art";
 import { drawStudio } from "./studio";
 import { drawSummary } from "./summary";
 
@@ -51,7 +51,7 @@ export async function renderCard(
   const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats) || totalsOnly)));
   const height = horizon && view.story ? storyHeight : cardHeight;
   const [logos, artwork, marketIcons] = await Promise.all([
-    Promise.all(items.map(item => loadImage((horizon && project && kitMarks[item.id]) || symbol(item.id)))),
+    Promise.all(items.map(item => loadImage((horizon && kitMarks[item.id]) || symbol(item.id)))),
     needsTree ? loadImage(firTexture) : !horizon && cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
     horizon && project?.hyperliquidVolumes
       ? Promise.all([loadImage(symbol("io")), loadImage(symbol("xyz"))])
@@ -67,6 +67,7 @@ export async function renderCard(
 
   function logo(index: number, x: number, y: number, size: number, emblem = false) {
     const img = logos[index], key = items[index].id;
+    if (horizon) return projectBadge(ctx, key, img, x, y, size, emblem);
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, size / 2, 0, Math.PI * 2);

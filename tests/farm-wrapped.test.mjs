@@ -502,14 +502,17 @@ test("the summary PNG shows all project logos and total volume, with optional de
   let start;
   const fir = "/wrapped/kit/assets/fir.webp";
   const marks = { arcus: "arcus", entropy: "hyperliquid", txflow: "txflow" };
+  const posterMark = id => marks[id] ? "/wrapped/kit/assets/" + marks[id] + ".png" : symbol(id);
   const overlays = [];
+  const resizes = [];
   const stars = [];
   let dollarTint = "";
   const art = "/wrapped/year-2026.webp";
   let offline = false;
   const ctx = {
-    drawImage(image, x, y) {
+    drawImage(image, x, y, width, height) {
       if (image.src) logos.push(image.src);
+      else if (width !== undefined) resizes.push({ x, y, width, height, sourceWidth: image.width, sourceHeight: image.height });
       else overlays.push([x, y, image.height]);
     },
     save() {}, beginPath() {}, arc(x, y, radius) { dots.push({ x, y, radius }); }, clip() {}, restore() {},
@@ -543,6 +546,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     strokes.length = 0;
     start = null;
     overlays.length = 0;
+    resizes.length = 0;
     stars.length = 0;
     dollarTint = "";
     const card = await renderCard(report, id, WRAPPED_END, { breakdown, style, story });
@@ -603,7 +607,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const treeColors = new Set();
   for (const row of example.projects) {
     const poster = await draw(example, row.id, false, "horizon");
-    const mark = marks[row.id] ? "/wrapped/kit/assets/" + marks[row.id] + ".png" : symbol(row.id);
+    const mark = posterMark(row.id);
     const volumeTitle = row.id === "entropy" ? "TOTAL TRADING VOLUME" : "TRADING VOLUME";
     if (row.id === "entropy") {
       assert.deepEqual(logos, [fir, mark, mark, "/brand/entropy/symbol.svg", "/brand/trade-xyz/symbol.png"]);
@@ -697,7 +701,8 @@ test("the summary PNG shows all project logos and total volume, with optional de
   for (let n = 2; n <= example.projects.length; n++) {
     const group = { ...example, projects: example.projects.slice(0, n) };
     const cover = await draw(group, "all", false, "horizon");
-    assert.deepEqual(logos, [fir, ...group.projects.map(row => symbol(row.id))]);
+    const projectMarks = group.projects.map(row => posterMark(row.id));
+    assert.deepEqual(logos, [fir, ...projectMarks]);
     assert.match(cover, /TOTAL TRADING VOLUME Manual data \$2,450,000/);
     assert.match(cover, /TOTAL FEES PAID \$717\.88 FAVORITE TOKEN ETH/);
     assert.doesNotMatch(cover, /points|Fills|AURA/i);
@@ -705,26 +710,39 @@ test("the summary PNG shows all project logos and total volume, with optional de
     for (const row of group.projects) assert.ok(cover.includes(projectValue(row)));
     assert.equal(dots.filter(d => d.radius === 16).length, n < 3 ? 0 : n);
     function checkCover(height) {
+      assert.equal(resizes.length, n * 2, "each project badge is downsampled in two passes");
+      for (const draw of resizes) {
+        assert.equal(draw.sourceWidth, draw.width * 2);
+        assert.equal(draw.sourceHeight, draw.height * 2);
+        assert.ok(Number.isInteger(draw.x) && Number.isInteger(draw.y));
+      }
       for (const field of ["TOTAL FEES PAID", "FAVORITE TOKEN"]) {
         assert.ok(textPositions.get(field).y > height - 190);
         assert.match(textPositions.get(field).font, /28px/);
       }
       if (n < 3) return;
       const { cx, cy, radius, axes } = roseLayout(group.projects, height);
+      axes.forEach(({ x, y }, i) => {
+        const badge = resizes[2 * i + 1];
+        assert.ok(Math.abs(badge.x + badge.width / 2 - x) <= 0.5);
+        assert.ok(Math.abs(badge.y + badge.height / 2 - y) <= 0.5);
+      });
       const spokes = strokes.filter(([x, y]) => x === cx && y === cy);
       assert.deepEqual(spokes, axes.map(({ dx, dy }) => [cx, cy, cx + dx * radius, cy + dy * radius]));
     }
     checkCover(2050);
     const details = await draw(group, "all", true, "horizon");
+    assert.deepEqual(logos, projectMarks);
     assert.ok(details.includes("$717.88") && details.includes("ETH"));
     assert.doesNotMatch(details, /points|AURA/i);
     assert.equal(await draw(group, "all", false, "horizon", true), cover);
     checkCover(1920);
     assert.equal(await draw(group, "all", true, "horizon", true), details);
-    assert.equal(dots.length, n);
-    for (let i = 1; i < dots.length; i++) {
-      const prev = dots[i - 1], next = dots[i];
-      assert.ok(next.y - prev.y - prev.radius - next.radius >= 19, "Stories project logos have space for a divider");
+    const badges = resizes.filter((_, i) => i % 2 === 1);
+    assert.equal(badges.length, n);
+    for (let i = 1; i < badges.length; i++) {
+      const prev = badges[i - 1], next = badges[i];
+      assert.ok(next.y - prev.y - prev.height >= 19, "Stories project logos have space for a divider");
     }
     for (const row of group.projects) {
       assert.ok(details.includes(projectValue(row)));

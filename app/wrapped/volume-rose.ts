@@ -44,13 +44,6 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
   const visible = axes.filter(axis => axis.ratio !== null);
   const complete = visible.length === axes.length;
 
-  function badge(i: number, x: number, y: number, r: number) {
-    const id = axes[i].id;
-    dot(ctx, x, y, r + 2, logoColors[id] + "ae");
-    dot(ctx, x, y, r, palette[id].base);
-    logo(i, x, y, r * 2, true);
-  }
-
   if (visible.length < 3) {
     // A point or a line cannot enclose a radar chart. Use the same linear scale for bars.
     const pair = axes.length === 2;
@@ -64,10 +57,10 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
       const barX = pair ? x - barWidth / 2 : 365;
       const barY = pair ? cy + 110 : y + 35;
       if (pair) {
-        badge(i, x, y, 109);
+        logo(i, x, y, 218, true);
         text(value, x, cy + 45, 69, barWidth, color, "center");
       } else {
-        badge(i, x, y, Math.min(86, step * 0.35));
+        logo(i, x, y, Math.min(172, step * 0.7), true);
         text(value, barX, y - (ratio === null ? 0 : 22), step * 0.39, barWidth, color, "left");
       }
       if (ratio === null) return;
@@ -130,7 +123,7 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
       dot(ctx, vx, vy, 21, palette.all.base);
       dot(ctx, vx, vy, 16, color);
     }
-    badge(i, x, y, 55);
+    logo(i, x, y, 110, true);
     text(value, x, labelY, 46, span, color, "center");
   });
 }

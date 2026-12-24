@@ -102,17 +102,53 @@ const bounds: Record<WrappedProject, Bounds> = {
   ondo:        [28, 28, 0, 0, 28, 28],
 };
 
+// Each source has different padding. Keep the center of the visible mark
+// aligned with the treetop or with the center of the circular badge.
+function markLayer(id: WrappedProject, symbol: HTMLImageElement, scale: number, color: string, frame?: number) {
+  const [sourceW, sourceH, x, y, markW, markH] = bounds[id];
+  const centerX = (x + markW / 2) * scale;
+  const centerY = (y + markH / 2) * scale;
+  const icon = document.createElement("canvas");
+  icon.width = frame ?? Math.ceil(sourceW * scale);
+  icon.height = frame ?? Math.ceil(sourceH * scale);
+  const mask = icon.getContext("2d")!;
+  mask.drawImage(symbol, frame ? frame / 2 - centerX : 0, frame ? frame / 2 - centerY : 0, sourceW * scale, sourceH * scale);
+  mask.globalCompositeOperation = "source-in";
+  mask.fillStyle = color;
+  mask.fillRect(0, 0, icon.width, icon.height);
+  return { icon, mask, centerX, centerY };
+}
+
 export function projectEmblem(ctx: CanvasRenderingContext2D, id: WrappedProject, symbol: HTMLImageElement,
   cx: number, cy: number, height: number) {
-  const [sourceW, sourceH, x, y, markW, markH] = bounds[id];
-  const scale = height / markH;
-  const icon = document.createElement("canvas");
-  icon.width = Math.ceil(sourceW * scale);
-  icon.height = Math.ceil(sourceH * scale);
-  const mask = icon.getContext("2d")!;
-  mask.drawImage(symbol, 0, 0, sourceW * scale, sourceH * scale);
-  mask.globalCompositeOperation = "source-in";
-  mask.fillStyle = palette[id].accent;
-  mask.fillRect(0, 0, icon.width, icon.height);
-  ctx.drawImage(icon, cx - (x + markW / 2) * scale, cy - (y + markH / 2) * scale);
+  const { icon, centerX, centerY } = markLayer(id, symbol, height / bounds[id][5], palette[id].accent);
+  ctx.drawImage(icon, cx - centerX, cy - centerY);
+}
+
+// Wide and round marks can fill more of the disc without touching its rim.
+const badgeFill: Partial<Record<WrappedProject, number>> = {
+  arcus: 0.62, txflow: 0.62, entropy: 0.76, variational: 0.76, pacifica: 0.7, ondo: 0.7, bulk: 0.7,
+};
+
+export function projectBadge(ctx: CanvasRenderingContext2D, id: WrappedProject, symbol: HTMLImageElement,
+  cx: number, cy: number, diameter: number, outlined: boolean) {
+  const [, , , , markW, markH] = bounds[id];
+  const size = Math.round(diameter) + (outlined ? 4 : 0);
+  const frame = size * 4;
+  const scale = diameter * 4 * (badgeFill[id] ?? 0.65) / Math.max(markW, markH);
+  const color = id === "arcus" ? "#1e3b25" : id === "bulk" ? "#1b1a14" : palette[id].accent;
+  const base = id === "arcus" ? "#f3e6bc" : id === "bulk" ? "#f2bc70" : outlined ? palette[id].base : "#ffffff20";
+  const { icon, mask } = markLayer(id, symbol, scale, color, frame);
+  const center = frame / 2;
+  mask.globalCompositeOperation = "destination-over";
+  dot(mask, center, center, center - (outlined ? 8 : 0), base);
+  if (outlined) dot(mask, center, center, center, palette[id].accent + "ae");
+
+  // Halve twice so even a bilinear canvas samples all sixteen subpixels of
+  // both the symbol and its rim. Only the badge needs the larger bitmap.
+  const half = document.createElement("canvas");
+  half.width = half.height = size * 2;
+  half.getContext("2d")!.drawImage(icon, 0, 0, half.width, half.height);
+  ctx.drawImage(half, Math.round(cx - size / 2), Math.round(cy - size / 2), size, size);
+  icon.width = half.width = 0;
 }

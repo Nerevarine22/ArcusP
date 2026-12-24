@@ -64,7 +64,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     return Math.min(bounds.width, maxWidth);
   }
 
-  // Centered rows are used by the radar and the detailed tables.
+  // Center the text in each row of the detailed tables.
   function text(value: string, x: number, y: number, size: number, maxWidth: number,
     color = ink, align: CanvasTextAlign = "left", spacing = -0.025) {
     return type(value, x, cover ? y : y * scaleY, size, maxWidth, color, spacing, bold, align, true);
@@ -142,7 +142,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     caption("TOTAL TRADING VOLUME", 333 * scaleY, 37);
     if (note) type(note, right, 333 * scaleY, 30, 377, muted, 0.01, mono, "right");
     amount(volumeLabel(stats.volume), 540 * scaleY, 216);
-    drawVolumeRose(ctx, items, logo, text, height, tree);
+    drawVolumeRose(ctx, items, logo, height, tree);
 
     const foot = height - 192;
     const shade = ctx.createLinearGradient(0, foot - 165, 0, height);

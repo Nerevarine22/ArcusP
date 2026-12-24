@@ -88,13 +88,15 @@ and omit digit grouping. Enter zero for known zero fees. Clear the fields and
 select **Remove data** to remove the project's entry.
 
 The browser renders one PERP Wrapped card per project with activity or manual data.
-Reports with two or more projects also get a summary and a ZIP download.
+With two or more projects, you can download the cards together in a ZIP.
+The preview and ZIP include a summary card from three projects onward.
 The summary highlights total trading volume above the project logos. Total
 fees and the favorite token, when available, appear at the bottom.
 The radar at the top of the tree uses a linear scale from zero at the center
-to the largest recorded project volume at the outer ring. Missing volumes
-have no marker. Comparisons with fewer than three known volumes
-use horizontal bars. The sample label appears in the
+to the largest recorded project volume at the outer ring. Only logos appear
+around the chart. Select **Breakdown** for each project's volume. If a project
+has no recorded volume, the chart uses horizontal bars with a dash for each
+missing amount. The sample label appears in the
 preview controls and filenames. The **Snow** switch controls the background
 animation. It starts off with reduced motion and does not affect exported images.
 Project posters show trading volume, fees and the favorite token when known.

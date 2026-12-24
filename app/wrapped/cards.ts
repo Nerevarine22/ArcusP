@@ -28,11 +28,10 @@ function loadImage(src: string) {
   return image.decode().then(() => image);
 }
 
-// Only projects with activity or entered totals have cards. Inactive scans
-// can still appear in the results list without adding a summary or ZIP entry.
+// Count projects with data, not selected venues or scanned wallets.
 export function cardIds(report: WrappedReport): CardId[] {
   const ids: CardId[] = report.projects.map(row => row.id);
-  if (ids.length > 1) ids.unshift("all");
+  if (ids.length >= 3) ids.unshift("all");
   return ids;
 }
 

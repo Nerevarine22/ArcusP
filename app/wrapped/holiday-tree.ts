@@ -28,7 +28,7 @@ const lights = [
 ] as const;
 
 function paintFir(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, top: number,
-  accent: string, bounds: [number, number, number, number], mask: (art: CanvasRenderingContext2D) => void) {
+  accent: string, bounds: [number, number, number, number], mask?: (art: CanvasRenderingContext2D) => void) {
   const layer = document.createElement("canvas");
   layer.width = cardWidth;
   layer.height = height;
@@ -46,7 +46,7 @@ function paintFir(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height:
   art.fillStyle = tint;
   art.fillRect(0, 0, cardWidth, height);
 
-  mask(art);
+  mask?.(art);
   ctx.save();
   ctx.globalCompositeOperation = "screen";
   ctx.drawImage(layer, 0, 0);
@@ -54,37 +54,18 @@ function paintFir(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height:
   layer.width = 0;
 }
 
-type VolumeLabel = { labelX: number; labelY: number; span: number };
-
-export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, tip: number,
-  labels: VolumeLabel[] = []) {
+export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, tip: number) {
   const { accent } = palette.all;
   const cx = cardWidth / 2;
   // The first needles in the kit are at 49.8% across and 2.8% down the image.
   const w = 1260, h = (height - tip) * 1.68;
-  paintFir(ctx, tree, height, tip, accent, [cx - w * 0.498, tip - h * 0.028, w, h], art => {
-    // Thin only the branches behind the amounts. The background and grid stay intact.
-    art.globalCompositeOperation = "destination-out";
-    for (const { labelX, labelY, span } of labels) {
-      if (labelY <= tip) continue;
-      art.save();
-      art.translate(labelX, labelY);
-      art.scale(1, 0.36);
-      const mask = art.createRadialGradient(0, 0, 0, 0, 0, span * 0.8);
-      mask.addColorStop(0.54, "#000e");
-      mask.addColorStop(1, "#0000");
-      art.fillStyle = mask;
-      art.fillRect(-span, -span, span * 2, span * 2);
-      art.restore();
-    }
-  });
+  paintFir(ctx, tree, height, tip, accent, [cx - w * 0.498, tip - h * 0.028, w, h]);
   fade(ctx, cx, tip, 184, accent, 0.22);
 
   ctx.save();
   ctx.fillStyle = accent;
   for (const [x, dy, size] of [[105, 231, 42], [947, 274, 34], [301, 310, 25],
     [729, 204, 32], [898, 424, 33], [341, 446, 42], [610, 377, 28]]) {
-    if (labels.some(label => Math.abs(label.labelY - tip - dy) < 50 && Math.abs(label.labelX - x) < label.span / 2 + 24)) continue;
     sparkle(ctx, x, tip + dy, size, 0.92);
   }
   let seed = 2026;

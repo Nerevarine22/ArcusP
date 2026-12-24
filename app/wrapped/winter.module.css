@@ -1,0 +1,102 @@
+.scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 41% 78% at 76% 49%, color-mix(in srgb, var(--glow) 60%, transparent), transparent),
+    radial-gradient(ellipse 56% 58% at 5% -6%, #12325264, transparent 85%),
+    linear-gradient(155deg, #050f1b, color-mix(in srgb, var(--night) 52%, #03101e) 60%, #040d19);
+}
+.scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask-image: radial-gradient(ellipse 32% 52% at 30% 51%, #0002 44%, #000d 100%);
+}
+.bauble, .reindeer, .fir { position: absolute; }
+.bauble {
+  --thread: clamp(15px, 5vh, 80px);
+  z-index: -1;
+  pointer-events: none;
+  top: var(--header);
+  left: 53%;
+  translate: -50% 0;
+  width: clamp(96px, 10.3vw, 176px);
+  padding-top: var(--thread);
+  color: var(--accent);
+  opacity: .55;
+}
+.bauble::before {
+  content: ""; position: absolute; top: 0; left: 50%; height: calc(var(--thread) + 5%);
+  border-left: 1px dashed currentColor; opacity: .65;
+}
+.bauble::after {
+  content: ""; display: block; aspect-ratio: 1;
+  background: linear-gradient(135deg, #fff, var(--accent) 52%, var(--glow));
+  mask: url("/wrapped/holiday/bauble.svg") center / contain no-repeat;
+}
+.reindeer, .fir {
+  aspect-ratio: 1;
+  background: linear-gradient(170deg, var(--accent), color-mix(in srgb, var(--accent) 38%, transparent));
+}
+.reindeer {
+  width: clamp(160px, 19vw, 450px);
+  bottom: -2.2vw;
+  left: -3.3vw;
+  mask: url("/wrapped/holiday/reindeer.svg") center / contain no-repeat;
+  opacity: .47;
+}
+.fir {
+  width: clamp(220px, 24vw, 580px);
+  right: -6.8vw;
+  bottom: -2.4vw;
+  mask: url("/wrapped/holiday/fir.svg") center / contain no-repeat;
+  opacity: .44;
+}
+.stars { position: absolute; inset: 0; color: var(--accent); }
+.stars i {
+  position: absolute; width: 13px; aspect-ratio: 1;
+  background: currentColor; opacity: .88;
+  clip-path: polygon(50% 0,57% 38%,65% 44%,100% 50%,65% 56%,57% 62%,50% 100%,43% 62%,35% 56%,0 50%,35% 44%,43% 38%);
+}
+.stars i:first-child { left: 4%; top: 34%; width: 18px; }
+.stars i:nth-child(2) { left: 7%; top: 66%; width: 8px; }
+.stars i:nth-child(3) { left: 55%; top: 38%; width: 10px; }
+.stars i:nth-child(4) { left: 51%; top: 72%; width: 18px; }
+.stars i:nth-child(5) { right: 8%; top: 24%; width: 26px; }
+.stars i:nth-child(6) { right: 6%; top: 26%; width: 10px; }
+.stars i:nth-child(7) { right: 16%; top: 67%; }
+@media (max-width: 1450px) {
+  .reindeer { width: 17vw; left: -4vw; }
+  .fir { width: 22vw; right: -7.4vw; }
+}
+@media (max-width: 1250px) {
+  .reindeer { width: 16vw; left: -5vw; }
+  .fir { width: 20vw; right: -7vw; }
+  .bauble { width: 9vw; left: 52%; }
+  .stars i:nth-child(2), .stars i:nth-child(7) { display: none; }
+}
+@media (max-width: 900px) {
+  .scene canvas { mask-image: linear-gradient(90deg, #000b, #0004 27%, #0004 73%, #000b); }
+  .bauble { left: 92%; width: 19vw; }
+  .reindeer { width: 30vw; }
+  .fir { width: 32vw; }
+  .stars i:nth-child(3), .stars i:nth-child(4), .stars i:nth-child(5) { display: none; }
+}
+@media (max-width: 680px) {
+  .scene canvas { mask-image: linear-gradient(90deg, #000c, #0005 24%, #0005 76%, #000c); }
+  .bauble { display: none; }
+  .fir { width: 53vw; opacity: .17; right: -12vw; }
+  .reindeer { width: 50vw; opacity: .14; left: -15vw; }
+  .stars i:first-child { left: 1%; width: 9px; }
+  .stars i:nth-child(6) { right: 2%; top: 19%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stars { transition: color .45s; }
+  .stars i { animation: glint 3.3s ease-in-out infinite alternate; }
+  .stars i:nth-child(2n) { animation-delay: -2.3s; }
+  .stars i:nth-child(3n) { animation-delay: -3.6s; }
+}
+@keyframes glint { from { opacity: .42; scale: .72; } to { opacity: .95; scale: 1.04; } }

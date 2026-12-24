@@ -46,12 +46,14 @@ export async function renderCard(
   const hasManual = items.some(item => item.manualPoints !== undefined);
   const cover = id === "all" && hasVolume(stats) && !view.breakdown;
   const horizon = view.style === "horizon";
-  const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats))));
+  // A manually entered total alone has no token ranking or activity table.
+  const totalsOnly = project?.manualTrading && !project.favoriteToken;
+  const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats) || totalsOnly)));
   const height = horizon && view.story ? storyHeight : cardHeight;
   const [logos, artwork, marketIcons] = await Promise.all([
     Promise.all(items.map(item => loadImage((horizon && project && kitMarks[item.id]) || symbol(item.id)))),
     needsTree ? loadImage(firTexture) : !horizon && cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
-    horizon && view.breakdown && project?.hyperliquidVolumes
+    horizon && project?.hyperliquidVolumes
       ? Promise.all([loadImage(symbol("io")), loadImage(symbol("xyz"))])
       : null,
     document.fonts.load(horizon ? '700 100px "Wrapped Manrope"' : "700 60px Satoshi"),
@@ -89,7 +91,8 @@ export async function renderCard(
   if (horizon) {
     const icons = marketIcons && { native: logos[0], io: marketIcons[0], xyz: marketIcons[1] };
     const markets = icons ? marketRows(project).map(row => ({ ...row, icon: icons[row.key] })) : [];
-    drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, height });
+    drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, height,
+      breakdown: view.breakdown });
   } else if (cover) drawSummary(ctx, report, logo, logoColors, note, artwork);
   else drawStudio(ctx, id, items, stats, logo, logoColors, note);
   return canvas;
@@ -121,7 +124,7 @@ export async function png(card: HTMLCanvasElement): Promise<Blob> {
 }
 
 export function cardFilename(id: CardId, scannedAt: number | null, story = false) {
-  return "farm-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + (story ? "-story" : "") + ".png";
+  return "perp-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + (story ? "-story" : "") + ".png";
 }
 
 function download(blob: Blob, filename: string) {
@@ -147,5 +150,5 @@ export async function downloadCards(report: WrappedReport, scannedAt: number | n
     files[cardFilename(id, scannedAt, view.story)] = new Uint8Array(await blob.arrayBuffer());
   }
   download(new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }),
-    "farm-wrapped-2026" + (scannedAt === null ? "-samples" : "") + (view.story ? "-stories" : "") + ".zip");
+    "perp-wrapped-2026" + (scannedAt === null ? "-samples" : "") + (view.story ? "-stories" : "") + ".zip");
 }

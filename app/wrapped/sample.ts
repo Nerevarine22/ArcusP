@@ -1,18 +1,18 @@
-import { buildWrappedReport, wrappedProjects, type WalletScan } from "@/lib/farm-wrapped";
+import { buildWrappedReport, supportedWrappedProjects, wrappedProjects, type WalletScan } from "@/lib/farm-wrapped";
 
 // Example-only inputs. Use the same grouping and rounding as a wallet report.
 const data = {
-  arcus: { fills: 2840, days: 74, peak: 307, streak: 31, points: 12840, feesPaid: "142.35", realizedPnl: "3206.81",
+  arcus: { fills: 2840, days: 74, peak: 307, streak: 31, feesPaid: "142.35", realizedPnl: "3206.81",
     volumes: { BTC: 217700, ETH: 161250, SOL: 82450, XRP: 20900 } },
-  txflow: { fills: 2100, days: 102, peak: 285, streak: 15, points: 8210, feesPaid: "117.6", realizedPnl: "-482.37",
+  txflow: { fills: 2100, days: 102, peak: 285, streak: 15, feesPaid: "117.6", realizedPnl: "-482.37",
     volumes: { ETH: 166450, BTC: 90300, SOL: 47600, XRP: 17150 } },
-  risex: { fills: 1642, days: 91, peak: 215, streak: 24, points: 5425.5, feesPaid: "107.43", realizedPnl: "815.9",
+  risex: { fills: 1642, days: 91, peak: 215, streak: 24, feesPaid: "107.43", realizedPnl: "815.9",
     volumes: { SOL: 103000, ETH: 92700, BTC: 42700, XRP: 8400 } },
-  entropy: { fills: 951, days: 38, peak: 99, streak: 8, points: 3260, feesPaid: "68.51", realizedPnl: "1274.63",
+  entropy: { fills: 951, days: 38, peak: 99, streak: 8, feesPaid: "68.51", realizedPnl: "1274.63",
     volumes: { SNDK: 45300, BTC: 42600, NVDA: 30150, ETH: 30000 } },
-  bulk: { fills: 309, days: 24, peak: 340, streak: 5, points: 1840, feesPaid: "32.12", realizedPnl: "-76.08",
+  bulk: { fills: 309, days: 24, peak: 340, streak: 5, feesPaid: "32.12", realizedPnl: "-76.08",
     volumes: { SOL: 37200, ETH: 31140, BTC: 15360, XRP: 2300 } },
-  pacifica: { fills: 1238, days: 67, peak: 311, streak: 14, points: 4680, feesPaid: "56.37", realizedPnl: "538.21",
+  pacifica: { fills: 1238, days: 67, peak: 311, streak: 14, feesPaid: "56.37", realizedPnl: "538.21",
     volumes: { SOL: 83600, ETH: 64700, BTC: 33400, XRP: 6200 } },
 };
 
@@ -43,4 +43,9 @@ const samples = wrappedProjects.map((project, index): WalletScan => {
   } };
 });
 
-export const example = buildWrappedReport(samples, Object.fromEntries(wrappedProjects.map(id => [id, data[id].points])));
+export const example = buildWrappedReport(samples, {}, supportedWrappedProjects, {
+  extended: { feesPaid: "119.50", tokens: [{ token: "ETH", volume: "242000" }, { token: "BTC", volume: "150000" }] },
+  variational: { feesPaid: "0", tokens: [{ token: "SOL", volume: "160000" }, { token: "ETH", volume: "100000" }] },
+  nado: { feesPaid: "41.50", tokens: [{ token: "BTC", volume: "100000" }, { token: "ETH", volume: "75000" }] },
+  ondo: { feesPaid: "32.50", tokens: [{ token: "NVDA", volume: "96450" }, { token: "TSLA", volume: "54000" }] },
+});

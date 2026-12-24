@@ -20,6 +20,8 @@ export function roseLayout(items: ProjectStats[], height = cardHeight) {
   const axes = volumeAxes(items);
   const orbit = 321;
   const radius = orbit - 96;
+  // At seven or more projects, even adjacent amounts on the same line need a gap.
+  const labelWidth = axes.length > 6 ? 2 * orbit * Math.sin(Math.PI / axes.length) - 24 : 305;
   const cx = cardWidth / 2, cy = 1110 * height / cardHeight;
   // A vertex meets the tree for an even number of axes, an edge for an odd number.
   const bottom = Math.max(...axes.map(axis => axis.dy));
@@ -27,7 +29,7 @@ export function roseLayout(items: ProjectStats[], height = cardHeight) {
     cx, cy, radius, tip: cy + radius * bottom,
     axes: axes.map(axis => {
       const x = cx + axis.dx * orbit, y = cy + axis.dy * orbit;
-      const span = Math.min(305, 2 * (Math.min(x, cardWidth - x) - left));
+      const span = Math.min(labelWidth, 2 * (Math.min(x, cardWidth - x) - left));
       return { ...axis, x, y, span, labelY: y + (axis.dy < -0.01 ? -93 : 93) };
     }),
   };

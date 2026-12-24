@@ -1,8 +1,8 @@
 # Perp tools
 
-## Farm Wrapped 2026
+## Perp Wrapped 2026
 
-Open [Farm Wrapped](https://arcus-point-calc.vercel.app/wrapped) from the project
+Open [Perp Wrapped](https://perp-tool.vercel.app/wrapped) from the project
 chooser or run `npm run dev` and visit [the local page](http://127.0.0.1:3000/wrapped).
 The carousel shows labeled samples until cards are generated.
 
@@ -14,21 +14,30 @@ Solana addresses are case-sensitive. Each project receives only compatible addre
 through `POST /api/wrapped`. Wrapped keeps the scans in page memory and skips research
 collection. No wallet connection or signature is needed.
 
+Use **Manual entry** for Extended, Omni by Variational, Nado and ONDO. Enter 2026
+volume and fees paid in USD. You can leave unknown
+fields blank. Enter volume once without a ticker or split it across tokens.
+Each row contributes to total volume. Only rows with a ticker contribute to
+the favorite token. These entries work without wallets and can be edited after
+scanning without another request. Only wallet records contribute fills and
+active days. The Omni card is labeled **Variational**.
+
 For Pacifica, enter each trading account separately. The public
 [trade history API](https://docs.pacifica.fi/api-documentation/api/rest-api/account/get-trade-history)
 returns fills by account. Wrapped reads up to 50 pages of 1,000 records per
 address and counts perpetual trades only. Incomplete scans are flagged.
 [Listing subaccounts](https://docs.pacifica.fi/api-documentation/api/rest-api/subaccounts/list-subaccounts)
-requires a signature. Enter Pacifica points manually across all accounts.
+requires a signature.
 
 Trading cards count fills from 1 January 2026 UTC through the scan time or the end of
 2026, whichever comes first. Volume sums executed size times price. Each UTC date
 with a fill contributes one active day across all included wallets. Arcus covers
 subaccounts 0–9. The Hyperliquid card uses one `userFillsByTime` history per
 address and combines native perpetuals, Entropy IO (`io:`) and trade.xyz (`xyz:`).
+Both the poster and **Breakdown** show the volume for each group under the total.
 Each fill contributes once. Spot and other HIP-3 deployments are excluded. The
 market prefix identifies the deployment regardless of the trading interface.
-The existing `entropy` scan key and manual Entropy points field are retained.
+The Hyperliquid scan uses the existing `entropy` key.
 Wrapped checks up to eight pages of 2,000 records each. It flags scans at the
 [documented retention threshold](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
 of 10,000 fills as partial, even when the API returns additional rows. Empty
@@ -58,15 +67,11 @@ once per fill. For BULK, Wrapped estimates realized PnL using
 per account and market. It replays the complete history to establish the
 starting position, then counts only 2026 gains, losses and fees.
 
-Use **Project points** before or after a scan to enter a total per selected project
-across all wallets. Points also work without addresses. Manual totals stay
-in page memory and can be edited without another API request. Zero is displayed
-explicitly. Clear a field to restore the calculated
-value where available. Use a dot or comma for
-decimals and omit digit grouping. Points and BULK AURA appear in **Breakdown**
-on both project cards and the summary. Cards without volume show points automatically.
+Manual trading data stays in page memory. Use a dot or comma for decimals
+and omit digit grouping. Enter zero for known zero fees. Clear the fields and
+select **Remove data** to remove the project's entry.
 
-The browser renders one PERP Wrapped card per project with activity or points.
+The browser renders one PERP Wrapped card per project with activity or manual data.
 Reports with two or more projects also get a summary and a ZIP download.
 The summary highlights total trading volume above the project logos. Total
 fees and the favorite token, when available, appear at the bottom.
@@ -74,11 +79,12 @@ The radar at the top of the tree uses a linear scale from zero at the center
 to the largest recorded project volume at the outer ring. Missing volumes
 have no marker. Comparisons with fewer than three known volumes
 use horizontal bars. The sample label appears in the
-preview controls and filenames. Exports omit the page footer.
+preview controls and filenames. The **Snow** switch controls the background
+animation. It starts off with reduced motion and does not affect exported images.
 Project posters show trading volume, fees and the favorite token when known.
 Volumes of at least a million dollars use compact notation on those posters.
-Select **Breakdown** to see full dollar figures, top tokens, activity and
-Hyperliquid market volumes. This changes both the preview and the PNG and ZIP downloads.
+Select **Breakdown** to see full dollar figures, top tokens and trading activity.
+This changes both the preview and the PNG and ZIP downloads.
 Reports without volume show the breakdown automatically.
 Use **Download PNG** below the card or in the enlarged preview to save the
 current image. The default is 1080 × 2050. Select **9:16** for 1080 × 1920
@@ -89,14 +95,16 @@ ZIP. Story filenames end in `-story.png`. **Download ZIP** saves all sample card
 Cards and filenames omit wallet addresses. The renderer uses the supplied
 PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks, Manrope
 and DM Mono from `public/wrapped/kit/`. Both font licenses are under `fonts/`
-there. RISEx, BULK and Pacifica use the site's existing marks. Each logo is
+there. RISEx, BULK, Pacifica, Variational and Extended use the site's existing
+marks. Nado uses the [app symbol](https://app.nado.xyz/icon.svg).
+ONDO uses the white symbol from [Ondo Finance](https://ondo.finance/). Each logo is
 centered on the tree using its visible bounds. Statistics come from the
 selected report. The kit's demo values and editor are not part of the app.
 
 ### Optional Extended API for local development
 
-Extended is available only through direct local API requests. The Wrapped
-project picker, examples and exports use the six projects listed above.
+Extended wallet scans are available only through direct local API requests.
+The Wrapped interface uses manual entries for Extended even in development.
 
 [Extended's API](https://api.docs.extended.exchange/) requires authentication
 for trade history and rewards. To enable it locally, set

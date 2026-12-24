@@ -12,6 +12,8 @@ export const palette: Record<CardId, Palette> = {
   pacifica:    { base: "#031326", glow: "#105182", accent: "#71dcff" },
   extended:    { base: "#091b19", glow: "#165445", accent: "#99ffc4" },
   variational: { base: "#091329", glow: "#2c457f", accent: "#93adff" },
+  nado:        { base: "#1b0911", glow: "#79213d", accent: "#ff807c" },
+  ondo:        { base: "#050c1b", glow: "#203e85", accent: "#dce8ff" },
 };
 
 export const logoColors = Object.fromEntries(
@@ -40,7 +42,7 @@ export function fade(ctx: CanvasRenderingContext2D, x: number, y: number, radius
 }
 
 // The kit's snowflake and dot-matrix year stay at the same size in both formats.
-const year = [
+export const year = [
   [14, 17, 1, 2, 4, 8, 31],
   [14, 17, 17, 17, 17, 17, 14],
   [14, 17, 1, 2, 4, 8, 31],
@@ -94,8 +96,10 @@ const bounds: Record<WrappedProject, Bounds> = {
   risex:       [48, 48, 4, 6, 40, 35.52],
   bulk:        [17, 17, 0.71, 0, 16, 16],
   pacifica:    [192, 192, 0, 0, 192, 192],
-  extended:    [1, 1, 0, 0, 1, 1],
-  variational: [1, 1, 0, 0, 1, 1],
+  extended:    [64, 64, 6.615, 6.615, 50, 50],
+  variational: [35, 24, 0, 0, 35, 24],
+  nado:        [186, 188, 0, 0, 185.4, 188],
+  ondo:        [28, 28, 0, 0, 28, 28],
 };
 
 export function projectEmblem(ctx: CanvasRenderingContext2D, id: WrappedProject, symbol: HTMLImageElement,

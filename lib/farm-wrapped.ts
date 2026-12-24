@@ -9,16 +9,20 @@ export const WRAPPED_END = Date.UTC(2027, 0, 1);
 const dayMs = 86_400_000;
 
 export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica"] as const;
-// Keep the local Extended adapter and explicitly supplied manual reports separate from the picker.
-export const supportedWrappedProjects = [...wrappedProjects, "extended", "variational"] as const;
+// Manual entries are included in reports, never in the wallet picker.
+export const manualProjects = ["extended", "variational", "nado", "ondo"] as const;
+export type ManualProject = typeof manualProjects[number];
+export const supportedWrappedProjects = [...wrappedProjects, ...manualProjects] as const;
 export type WrappedProject = typeof supportedWrappedProjects[number];
 export type CardId = "all" | WrappedProject;
-// Keep the existing scan and manual points key. It now represents one combined Hyperliquid card.
+// Keep scan and point keys independent from the public card names.
 export const cardBrand = (id: CardId) => id === "entropy" ? "hyperliquid" : id;
 export const projectNames: Record<CardId, string> = {
   all: "All projects", arcus: "Arcus", txflow: "TxFlow", risex: "RISEx",
-  entropy: "Hyperliquid", bulk: "BULK", pacifica: "Pacifica", extended: "Extended", variational: "Variational",
+  entropy: "Hyperliquid", bulk: "BULK", pacifica: "Pacifica",
+  extended: "Extended", variational: "Variational", nado: "Nado", ondo: "ONDO",
 };
+export const entryNames = { ...projectNames, variational: "Omni" };
 
 export const hyperliquidMarkets = [
   { key: "native", name: "Hyperliquid" },
@@ -77,13 +81,21 @@ export function parseWallets(input: string) {
   return { wallets: [...wallets], invalid, duplicates };
 }
 
+// Extended also has an optional read-only source for local use.
+export function manualOnly(project: WrappedProject) {
+  return project !== "extended" && isManualProject(project);
+}
+
 export function acceptsWallet(project: WrappedProject, wallet: string) {
-  if (project === "variational") return false;
+  if (manualOnly(project)) return false;
   if (project === "pacifica") return isRisexWallet(wallet) || isBulkAddress(wallet);
   return project === "bulk" ? isBulkAddress(wallet) : isRisexWallet(wallet);
 }
 
-export type ManualProject = "extended" | "variational";
+function isManualProject(id: WrappedProject): id is ManualProject {
+  return manualProjects.some(project => project === id);
+}
+
 export type TokenVolume = { token: string; volume: string };
 type TradingEntry = { feesPaid?: string; tokens: TokenVolume[] };
 export type ManualTrading = Partial<Record<ManualProject, TradingEntry>>;
@@ -271,7 +283,7 @@ export function buildWrappedReport(
     scans.push(...projectScans);
     const participants = [...byWallet].filter(([, scan]) => scan.days.length || (scan.points ?? 0) > 0);
     const manualPoints = points[id];
-    const extra = (id === "extended" || id === "variational") && !byWallet.size ? trading[id] : undefined;
+    const extra = isManualProject(id) && !byWallet.size ? trading[id] : undefined;
     if (extra) manual.push(extra);
     if (!participants.length && manualPoints === undefined && pnl[id] === undefined && !extra) continue;
     for (const [wallet] of participants) active.add(wallet);

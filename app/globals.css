@@ -2,6 +2,7 @@
 @font-face { font-family:'Satoshi'; src:url('/fonts/satoshi-regular.woff2') format('woff2'); font-style:normal; font-weight:400; font-display:swap; }
 @font-face { font-family:'Satoshi'; src:url('/fonts/satoshi-medium.woff2') format('woff2'); font-style:normal; font-weight:500; font-display:swap; }
 @font-face { font-family:'Satoshi'; src:url('/fonts/satoshi-bold.woff2') format('woff2'); font-style:normal; font-weight:700; font-display:swap; }
+@font-face { font-family:'Wrapped Manrope'; src:url('/wrapped/kit/fonts/manrope.ttf') format('truetype'); font-style:normal; font-weight:700; font-display:swap; }
 
 :root { --bg:#f5f2eb; --forest:#1e3b25; --sand:#e8ddbe; --dark:#0f140d; --panel:#faf8f3; --text:#1e3b25; --muted:#71776a; --line:#dedfd3; --serif:'Hedvig Letters Serif',Georgia,serif; color-scheme:light; }
 * { box-sizing:border-box; }

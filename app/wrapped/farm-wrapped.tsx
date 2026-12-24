@@ -1,26 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
-  acceptsWallet, buildWrappedReport, parseWallets, parseWrappedPoints, pointUnit, projectNames, wrappedProjects,
-  type CardId, type ManualPoints, type WalletScan, type WrappedProject, type WrappedReport,
+  acceptsWallet, buildWrappedReport, entryNames, manualProjects, parseWallets, projectNames,
+  supportedWrappedProjects, wrappedProjects, type CardId, type ManualProject,
+  type ManualTrading, type WalletScan, type WrappedProject, type WrappedReport,
 } from "@/lib/farm-wrapped";
 import { cardFilename, cardIds, downloadCards, example, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
 import { Icon, ProjectIcon } from "./icons";
 import { cardHeight, cardWidth, posterVolume, storyHeight, tokenRows, volumeHighlight } from "./card-format";
 import { scanWallets } from "./scan";
+import { TradingEditor } from "./trading-editor";
+import { palette } from "./poster-art";
+import { Snowflake, YearMark } from "./marks";
+import { useSnow, WinterScene } from "./winter";
 import styles from "./wrapped.module.css";
 
 type Result = { report: WrappedReport; scans: WalletScan[]; at: number; selected: WrappedProject[] };
 type EditControls = {
-  points: ManualPoints;
-  editTotals: (ids: WrappedProject[]) => void;
+  trading: ManualTrading;
+  editTrading: (id: ManualProject) => void;
 };
 
 type ViewControls = { view: CardView; setView: (next: CardView) => void };
 
-function Header() {
+function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return <header className={styles.header}>
     <Link href="/" className={styles.brand} aria-label="Perp tools">
@@ -31,6 +36,10 @@ function Header() {
       Perp tools<span>.</span>
     </Link>
     <nav>
+      <button type="button" className={styles.snowToggle} aria-pressed={snow} aria-label="Snow"
+        title={snow ? "Turn off snow" : "Turn on snow"} onClick={toggleSnow}>
+        <Snowflake /> Snow <i aria-hidden="true" />
+      </button>
       <button type="button" aria-label="How it works" onClick={() => dialog.current?.showModal()}><Icon name="help" size={17} /> How it works</button>
       <Link href="/" aria-label="All projects"><Icon name="grid" size={16} /> All projects</Link>
     </nav>
@@ -40,14 +49,17 @@ function Header() {
       <h3>Public addresses</h3>
       <p>Arcus, TxFlow, RISEx and Hyperliquid use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
       <p>The server sends each public address to the selected services that support it. This page keeps results in memory and leaves addresses off every card. No signature is required.</p>
+      <h3>Manual entry</h3>
+      <p>For Extended, Omni by Variational, Nado and ONDO, enter your 2026 totals without a wallet. Manual entries stay in this tab. You can edit them after generating cards.</p>
+      <p>Enter the full volume once or split it by token. Volume and fees count toward the summary. Fills, active days and streaks come from wallet records only.</p>
       <h3>Trading activity in 2026</h3>
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
       <p>Arcus covers subaccounts 0–9. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
       <p>Longest streak counts consecutive active days. Peak month is the month with the highest recorded trading volume.</p>
       <p>Reports with two or more projects include a summary card. Each axis shows one project's trading volume. The outer ring represents the highest project volume. Comparisons with fewer than three recorded volumes use bars. A dash means the volume is unavailable.</p>
       <h3>Hyperliquid markets</h3>
-      <p>The Hyperliquid card combines native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Select Breakdown to see their separate volumes. Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
-      <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load. Manual points apply to Entropy only.</p>
+      <p>The Hyperliquid card shows total volume and separate amounts for native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
+      <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load.</p>
       <h3>Fees and favorite tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded.</p>
       <p>Breakdown shows up to three tokens ranked by USD volume across the selected wallets. The first is your favorite. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>
@@ -55,79 +67,31 @@ function Header() {
       <h3>Downloads</h3>
       <p>Download PNG saves the current card. For multiple projects, you can download all cards in a ZIP. Choose 9:16 for Stories (1080 × 1920). The default size is 1080 × 2050.</p>
       <p>Breakdown adds detailed statistics and full dollar amounts for volumes of $1 million or more. Both settings apply to the preview and downloads.</p>
-      <h3>Project points</h3>
-      <p>Enter one total per project across all wallets. Points stay in this tab. Select Breakdown to include them on the summary and project cards. If there is no trading volume, the cards show points automatically.</p>
     </dialog>
   </header>;
 }
 
-function TotalsButton({ selected, controls, disabled, reset }: {
-  selected: WrappedProject[]; controls: EditControls; disabled: boolean; reset: () => void;
+function EntryControls({ controls, disabled, reset }: {
+  controls: EditControls; disabled: boolean; reset: () => void;
 }) {
-  const count = selected.filter(id => controls.points[id] !== undefined).length;
-  return <button type="button" className={styles.pointsButton} aria-haspopup="dialog" disabled={disabled || !selected.length}
-    onClick={() => { reset(); controls.editTotals(selected); }}>
-    <Icon name="points" />Project points{count > 0 && <span>{count}</span>}
-    <Icon name="next" size={16} />
-  </button>;
-}
-
-function TotalsEditor({ selected, points, report, apply, close }: {
-  selected: WrappedProject[]; points: ManualPoints; report?: WrappedReport;
-  apply: (points: ManualPoints) => void; close: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const ids = wrappedProjects.filter(id => selected.includes(id));
-  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(ids.map(id => [id, String(points[id] ?? "")])));
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  const next = { ...points };
-  const invalid: string[] = [];
-  for (const id of ids) {
-    const value = parseWrappedPoints(draft[id] ?? "");
-    if (value === null) invalid.push(id);
-    else if (value === undefined) delete next[id];
-    else next[id] = value;
-  }
-  return <dialog ref={dialog} className={styles.pointEditor} aria-labelledby="points-title" onClose={close} data-lenis-prevent="">
-    <form onSubmit={event => {
-      event.preventDefault();
-      if (invalid.length) return;
-      dialog.current?.close();
-      apply(next);
-    }}>
-      <button type="button" className={styles.close} aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
-      <h2 id="points-title">Project points</h2>
-      <p>Enter one 2026 total per project across all wallets. Clear a field to use the available project data.</p>
-      <div className={styles.pointFields}>
-        <div aria-hidden="true"><span>Project</span><span>Points</span></div>
-        {ids.map(id => {
-          const row = report?.projects.find(item => item.id === id);
-          const unit = pointUnit(id);
-          const name = projectNames[id];
-          return <div key={id}>
-            <span><ProjectIcon id={id} /><span>{name}{unit !== "points" && <small>{unit}</small>}</span></span>
-            <input id={"points-" + id} aria-label={id === "entropy" ? unit : name + " " + unit}
-              inputMode="decimal" autoComplete="off" spellCheck={false} value={draft[id] ?? ""}
-              placeholder={row?.points !== undefined ? String(row.points) : "Optional"}
-              aria-invalid={invalid.includes(id)} aria-describedby={invalid.includes(id) ? "points-error" : undefined}
-              onChange={event => setDraft({ ...draft, [id]: event.target.value })} />
-          </div>;
-        })}
-      </div>
-      {invalid.length > 0 && <div id="points-error" role="alert" className={styles.feedback}>
-        Enter zero or more, with up to 15 digits and 6 decimal places. Omit thousands separators.
-      </div>}
-      <div className={styles.pointActions}>
-        <button type="button" onClick={() => setDraft({})}>Clear all</button>
-        <button type="submit" disabled={!!invalid.length} className={styles.primary}>Apply totals</button>
-      </div>
-    </form>
-  </dialog>;
+  return <div className={styles.manualEntry} role="group" aria-label="Manual entry">
+    <div><strong><Icon name="edit" />Manual entry</strong><span>No wallet required</span></div>
+    {manualProjects.map(id => {
+      const saved = controls.trading[id] !== undefined;
+      return <button key={id} type="button" aria-haspopup="dialog" disabled={disabled} data-saved={saved}
+        aria-label={(saved ? "Edit " : "Add ") + entryNames[id] + " data"}
+        onClick={() => { reset(); controls.editTrading(id); }}>
+        <ProjectIcon id={id} />{entryNames[id]}
+        <Icon name={saved ? "check" : "plus"} size={16} />
+      </button>;
+    })}
+  </div>;
 }
 
 function WalletForm({ onResult, controls }: { onResult: (result: Result) => void; controls: EditControls }) {
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<WrappedProject[]>([...wrappedProjects]);
+  const projects = [...selected, ...manualProjects];
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -149,16 +113,16 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (progress) return;
-    if (!selected.length) return setMessage("Select at least one project.");
-    const entered = selected.some(id => controls.points[id] !== undefined);
-    if (invalid.length || (!wallets.length && !entered)) {
+    const entered = manualProjects.some(id => controls.trading[id]);
+    if (!selected.length && !entered) return setMessage("Select a wallet project or enter manual data.");
+    if ((selected.length && invalid.length) || (!wallets.length && !entered)) {
       setMessage(invalid.length
         ? "Address " + invalid[0] + " is invalid. Use a public EVM or Solana address."
-        : "Enter a public wallet address or project points.");
+        : "Enter a wallet address or manual trading data.");
       field.current?.focus();
       return;
     }
-    const skipped = wallets.find(wallet => !selected.some(project => acceptsWallet(project, wallet)));
+    const skipped = selected.length && wallets.find(wallet => !selected.some(project => acceptsWallet(project, wallet)));
     if (skipped) return setMessage(skipped.startsWith("0x")
       ? "Select an EVM project for the 0x addresses." : "Select BULK or Pacifica for the Solana addresses.");
 
@@ -166,16 +130,17 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     const request = new AbortController();
     controller.current = request;
     try {
-      const scans = wallets.length ? await scanWallets(wallets, selected, request.signal, (done, total) => setProgress({ done, total })) : [];
+      const scans = wallets.length && selected.length
+        ? await scanWallets(wallets, selected, request.signal, (done, total) => setProgress({ done, total })) : [];
       if (request.signal.aborted) return;
-      const report = buildWrappedReport(scans, controls.points, selected);
+      const report = buildWrappedReport(scans, {}, projects, controls.trading);
       if (report.projects.length) {
-        onResult({ report, scans, at: Date.now(), selected });
+        onResult({ report, scans, at: Date.now(), selected: projects });
       } else {
         const incomplete = selected.filter(id => scans.some(({ scan }) => scan.project === id && scan.status !== "complete"));
         setMessage(incomplete.length
           ? "No activity found in the available records. Could not fully check " + incomplete.map(id => projectNames[id]).join(", ") + ". Try again."
-          : "No activity found. Enter project points to create cards.");
+          : "No activity found. Try another wallet or enter trading data manually.");
       }
     } catch {
       if (!request.signal.aborted) setMessage("Could not load activity. Try again.");
@@ -185,8 +150,8 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
   }
 
   return <form onSubmit={submit} className={styles.form}>
-    <h1>Farm Wrapped <span>2026</span></h1>
-    <p className={styles.intro}>Create cards with your trading volume, fees and favorite token. Select Breakdown for points and trading details.</p>
+    <h1>Perp Wrapped <YearMark /></h1>
+    <p className={styles.intro}>Create cards with your trading volume, fees and favorite token.</p>
     <div className={styles.legend}>
       <label htmlFor="wallets"><Icon name="wallet" />Wallet addresses</label>
       {wallets.length > 0 && <span className={styles.count}>{wallets.length}</span>}
@@ -197,7 +162,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
       aria-describedby="wrapped-feedback" placeholder="Enter EVM or Solana addresses, one per line"
       value={input} readOnly={!!progress} onChange={event => { setInput(event.target.value); setMessage(""); }} />
     <div className={styles.legend}>
-      <span id="wrapped-projects"><Icon name="stack" />Projects</span>
+      <span id="wrapped-projects"><Icon name="stack" />Wallet projects</span>
       <span className={styles.count}>{selected.length} / {wrappedProjects.length}</span>
       <button type="button" disabled={!!progress} onClick={() => {
         setSelected(selected.length === wrappedProjects.length ? [] : [...wrappedProjects]);
@@ -221,7 +186,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
         </button>;
       })}
     </div>
-    <TotalsButton selected={selected} controls={controls} disabled={!!progress} reset={() => setMessage("")} />
+    <EntryControls controls={controls} disabled={!!progress} reset={() => setMessage("")} />
     <div id="wrapped-feedback" role="status" className={styles.feedback}>
       {message || (duplicates > 0 && "Repeated addresses count once.")}
     </div>
@@ -249,6 +214,12 @@ function useCardArchive(report: WrappedReport, at: number | null, view: CardView
   return { busy, message, saveAll, reset: () => setMessage("") };
 }
 
+function showMobilePreview() {
+  if (!window.matchMedia("(max-width: 900px)").matches) return;
+  const deck = document.getElementById("wrapped-preview");
+  if (deck) deck.scrollIntoView({ block: deck.clientHeight > window.innerHeight ? "start" : "center" });
+}
+
 function SampleArchive({ view }: { view: CardView }) {
   const { busy, message, saveAll } = useCardArchive(example, null, view);
   return <>
@@ -266,14 +237,14 @@ function CardList({ result, current, select, edit, controls, view }: {
   const summaryValue = hasVolume(report.total) ? volumeLabel(report.total.volume) : "Summary";
   const { busy, message, saveAll, reset } = useCardArchive(report, at, view);
   const cards = cardIds(report);
-  const ids: CardId[] = wrappedProjects.filter(id => scans.some(({ scan }) => scan.project === id) || cards.includes(id));
+  const ids: CardId[] = supportedWrappedProjects.filter(id => scans.some(({ scan }) => scan.project === id) || cards.includes(id));
   if (cards.includes("all")) ids.unshift("all");
   return <div className={styles.results}>
     <div>
       <button type="button" className={styles.edit} onClick={edit}><Icon name="back" /> Edit wallets</button>
-      <h1>Farm Wrapped <span>2026</span></h1>
+      <h1>Perp Wrapped <YearMark /></h1>
       <p className={styles.intro} role="status">{cards.length === 1 ? "1 card" : cards.length + " cards"}{report.total.wallets === 0 && " from manual entries"}</p>
-      <TotalsButton selected={result.selected} controls={controls} disabled={busy} reset={reset} />
+      <EntryControls controls={controls} disabled={busy} reset={reset} />
     </div>
     <div className={styles.list}>
       {ids.map(id => {
@@ -357,7 +328,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     result ? "" : "Sample", projectNames[current], summary.partial && "partial data",
     canToggle && (view.breakdown ? volumeLabel(summary.volume) : posterVolume(summary.volume)) + " trading volume",
     highlight && highlight.value + " " + highlight.label,
-    ...marketRows(view.breakdown ? currentProject : undefined)
+    ...marketRows(currentProject)
       .map(row => row.name + " " + (row.value === "—" ? "no data" : row.value)),
     summary.feesPaid !== null && feeLabel(summary.feesPaid) + " fees paid",
     summary.favoriteToken && "Favorite token " + summary.favoriteToken,
@@ -371,8 +342,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
         row.feesPaid !== null && feeLabel(row.feesPaid) + " fees",
         row.favoriteToken].filter(Boolean).join(" ")
     ).join(", "),
-    summary.manualTrading
-      ? "manual data" : showPoints && (currentProject ? [currentProject] : report.projects).some(row => row.manualPoints !== undefined) && "manual points",
+    summary.manualTrading && "manual data",
   ]).filter(Boolean).join(", ");
 
   return <section id="wrapped-preview" className={styles.deck} data-story={view.story}
@@ -397,7 +367,6 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
         if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) next(dx < 0 ? 1 : -1);
         touch.current = null;
       }}>
-      <div className={styles.orbit} aria-hidden="true"><i /><i /><i /></div>
       <div className={styles.card} aria-live="polite" aria-busy={!image && !error}>
         {error ? <p role="alert">Could not render this card. Reload the page to try again.</p>
           : visible ? <img key={visible.url} src={visible.url} width={cardWidth} height={height} alt={image ? description : ""} />
@@ -439,17 +408,23 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   </section>;
 }
 
-export default function FarmWrapped() {
+export default function PerpWrapped() {
   const [result, setResult] = useState<Result | null>(null);
   const [current, select] = useState<CardId>("all");
-  const [points, setPoints] = useState<ManualPoints>({});
+  const [snow, setSnow] = useSnow();
+  const [trading, setTrading] = useState<ManualTrading>({});
+  const [manual, editTrading] = useState<ManualProject | null>(null);
   const [view, setView] = useState<CardView>({ style: "horizon", breakdown: false });
-  const [editing, editTotals] = useState<WrappedProject[] | null>(null);
-  const controls = { points, editTotals };
-  function applyValues(values: ManualPoints) {
-    setPoints(values);
+  const controls = { trading, editTrading };
+  const hasResult = !!result;
+  useEffect(() => {
+    if (hasResult) showMobilePreview();
+  }, [hasResult]);
+
+  function applyTrading(entries: ManualTrading) {
+    setTrading(entries);
     if (!result) return;
-    const report = buildWrappedReport(result.scans, values, result.selected);
+    const report = buildWrappedReport(result.scans, {}, result.selected, entries);
     if (!report.projects.length) return changeResult(null);
     const ids = cardIds(report);
     if (!ids.includes(current)) select(ids[0]);
@@ -458,16 +433,17 @@ export default function FarmWrapped() {
   function changeResult(next: Result | null) {
     select(next ? cardIds(next.report)[0] : "all");
     setResult(next);
-    if (window.matchMedia("(max-width: 900px)").matches) window.scrollTo({ top: 0 });
+    if (!next) window.scrollTo({ top: 0 });
   }
   function pickCard(id: CardId) {
     select(id);
-    if (window.matchMedia("(max-width: 900px)").matches) {
-      document.getElementById("wrapped-preview")?.scrollIntoView({ block: "center" });
-    }
+    showMobilePreview();
   }
-  return <div className={styles.page} data-style={view.style}>
-    <Header />
+  const { accent, base, glow } = palette[current];
+  const theme = { "--accent": accent, "--night": base, "--glow": glow } as CSSProperties;
+  return <div className={styles.page} style={theme}>
+    <WinterScene snow={snow} />
+    <Header snow={snow} toggleSnow={() => setSnow(value => !value)} />
     <main className={styles.main}>
       <div className={styles.controls}>
         <div hidden={!!result}><WalletForm onResult={changeResult} controls={controls} /></div>
@@ -475,7 +451,6 @@ export default function FarmWrapped() {
       </div>
       <Deck result={result} current={current} select={select} view={view} setView={setView} />
     </main>
-    {editing && <TotalsEditor selected={editing} points={points} report={result?.report}
-      apply={applyValues} close={() => editTotals(null)} />}
+    {manual && <TradingEditor id={manual} trading={trading} apply={applyTrading} close={() => editTrading(null)} />}
   </div>;
 }

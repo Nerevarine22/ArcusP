@@ -10,66 +10,70 @@
   min-height: 200px;
   overflow: hidden;
   border-radius: 19px;
-  color: #fff3d8;
-  background: #061f30;
+  color: #f5f9f4;
+  background: radial-gradient(ellipse 49% 125% at 78% 85%, #204f79, transparent),
+    linear-gradient(150deg, #0a2138, #05101e 65%);
+  box-shadow: inset 0 0 0 1px #96d3ff42;
 }
-.card::after {
+.scene::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px #ffe6b533;
+  z-index: 1;
+  width: 27%;
+  aspect-ratio: 1;
+  left: -16%;
+  bottom: 4%;
+  rotate: 12deg;
+  background: #9bd3ff;
+  opacity: .54;
+  mask: url("/wrapped/holiday/gift.svg") center / contain no-repeat;
 }
-
-/* Keep the star in the same spot even when the sides of the scene are cropped. */
 .scene {
-  --star-x: 81.7%;
   position: absolute;
-  z-index: -2;
+  z-index: -1;
   top: 0;
-  left: var(--star-x);
-  translate: calc(-1 * var(--star-x)) 0;
+  right: -6%;
+  width: 58%;
   height: 100%;
-  aspect-ratio: 2001 / 786;
+  mix-blend-mode: screen;
+}
+.scene svg {
+  position: absolute;
+  z-index: 1;
+  top: 8%;
+  left: 50%;
+  translate: -50% 0;
+  width: 11%;
+  color: #9cd4ff;
+  filter: drop-shadow(0 0 14px #93daff99);
 }
 .scene::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at var(--star-x) 10.6%, #fffbe6 0.4%, #ffbc46aa 1.5%, transparent 7%);
-  mix-blend-mode: screen;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  top: calc(8% + 5cqw);
+  background: linear-gradient(#f5f9ff, #9cd4ff 25%, #5c9eda 80%), url("/wrapped/kit/assets/fir.webp") center top / 100% 100% no-repeat;
+  background-blend-mode: multiply;
 }
 .copy {
-  width: 49%;
+  margin-left: 6%;
   display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: clamp(16px, 3.4cqw, 26px);
+  justify-items: start;
+  gap: clamp(18px, 3.8cqw, 28px);
 }
 .copy h2 {
   margin: 0;
-  font: 400 5.85cqw/1.08 var(--serif);
+  font: 700 5.85cqw/1.08 "Wrapped Manrope", sans-serif;
   letter-spacing: -.055em;
-  text-shadow: 0 2px 10px #05132088;
-  text-wrap: balance;
+  white-space: nowrap;
 }
-.copy h2 span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .17em;
-  color: #ffd392;
-  font-size: 1.58em;
-  line-height: 1;
+.copy h2 svg {
+  display: block;
+  width: 3.25em;
+  margin-top: .3em;
+  color: #9cd4ff;
 }
-.copy h2 span::before, .copy h2 span::after {
-  content: "";
-  width: .58em;
-  height: .23em;
-  background: currentColor;
-  clip-path: polygon(0 50%, 65% 46%, 73% 36%, 80% 0, 86% 36%, 100% 50%, 86% 64%, 80% 100%, 73% 64%, 65% 54%);
-}
-.copy h2 span::after { scale: -1 1; }
 .action {
   display: flex;
   align-items: center;
@@ -78,11 +82,11 @@
   min-height: clamp(38px, 6.2cqw, 46px);
   font-size: clamp(12px, 1.9cqw, 14px);
   font-weight: 700;
-  color: #0a2030;
-  background: #ffedc9;
-  border-radius: 99px;
+  color: #051321;
+  background: #9cd4ff;
+  border-radius: 10px;
 }
-.card:is(:hover, :focus-visible) .action { background: #fff7e8; }
+.card:is(:hover, :focus-visible) .action { background: #c5e8ff; }
 
 @media (max-width: 800px) {
   .card { width: 100%; }
@@ -91,16 +95,13 @@
   .card { min-height: clamp(178px, 52vw, 200px); border-radius: 16px; }
 }
 @container (max-width: 470px) {
-  .copy { width: 53%; }
-  .copy h2 { font-size: 6.55cqw; }
+  .copy h2 { font-size: 6.85cqw; }
   .action { gap: 7px; padding-inline: 12px; }
   .action svg { width: 15px; }
-  .scene img { mask-image: linear-gradient(to right, transparent 25%, #000 66%); }
-}
-@container (max-width: 400px) {
-  .copy h2 { max-width: 44cqw; font-size: min(9.2cqw, 32px); line-height: 1; }
-  .copy h2 span { font-size: 1.27em; margin-top: .12em; }
-  .scene { left: 85%; }
+  .scene { width: 66%; right: -11%; top: 5%; }
+  .scene::before { display: none; }
+  .scene svg { width: 13%; }
+  .scene::after { top: calc(8% + 7cqw); }
 }
 @container (max-width: 317px) {
   .action svg { display: none; }
@@ -111,16 +112,17 @@
     position: absolute;
     inset: -170px -20px 0;
     z-index: -1;
+    mask-image: linear-gradient(90deg, #0003, #000 70%);
     background:
-      radial-gradient(circle at 15% 20%, #fff8edaa 1px, transparent 1.7px),
-      radial-gradient(circle at 71% 62%, #fff8ed88 1.2px, transparent 2px),
-      radial-gradient(circle at 40% 74%, #fff8ed66 .7px, transparent 1.6px),
-      radial-gradient(circle at 52% 36%, #fff8ed99 .9px, transparent 1.4px),
-      radial-gradient(circle at 93% 92%, #fff8edaa .7px, transparent 1.5px);
+      radial-gradient(circle at 15% 20%, #e3f5ffaa 1px, transparent 1.7px),
+      radial-gradient(circle at 71% 62%, #e3f5ff88 1.2px, transparent 2px),
+      radial-gradient(circle at 40% 74%, #e3f5ff66 .7px, transparent 1.6px),
+      radial-gradient(circle at 52% 36%, #e3f5ff99 .9px, transparent 1.4px),
+      radial-gradient(circle at 93% 92%, #e3f5ffaa .7px, transparent 1.5px);
     background-size: 183px 170px;
     animation: snowfall 10s linear infinite;
   }
-  .scene::after { animation: twinkle 2.5s ease-in-out infinite alternate; }
+  .scene svg { animation: twinkle 2.5s ease-in-out infinite alternate; }
   .action, .action svg { transition: background .25s ease, translate .25s ease; }
   .card:is(:hover, :focus-visible) .action svg { translate: 3px 0; }
 }
@@ -129,6 +131,6 @@
   to { transform: translate(0, 170px); }
 }
 @keyframes twinkle {
-  from { opacity: .1; }
+  from { opacity: .7; }
   to { opacity: 1; }
 }

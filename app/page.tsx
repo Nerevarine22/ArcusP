@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import ThemeToggle from "@/components/theme-toggle";
@@ -7,6 +6,7 @@ import { getTheme } from "@/lib/theme";
 import { featureFlags } from "@/lib/features";
 import "./hub.css";
 import postcard from "./wrapped-postcard.module.css";
+import { Snowflake, YearMark } from "./wrapped/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +16,9 @@ function Arrow({ diagonal = false }: { diagonal?: boolean }) {
 
 function WrappedPostcard() {
   return <Link href="/wrapped" className={postcard.card}>
-    <span className={postcard.scene} aria-hidden="true">
-      <Image src="/wrapped/winter.webp" alt="" fill loading="eager"
-        sizes="(max-width: 800px) 100vw, (max-width: 1380px) 56vw, 740px" />
-    </span>
+    <span className={postcard.scene} aria-hidden="true"><Snowflake /></span>
     <div className={postcard.copy}>
-      <h2>Farm Wrapped <span>2026</span></h2>
+      <h2>Perp Wrapped <YearMark /></h2>
       <span className={postcard.action}>Create your cards <Arrow /></span>
     </div>
   </Link>;

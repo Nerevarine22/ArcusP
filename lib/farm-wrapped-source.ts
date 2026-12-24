@@ -4,7 +4,7 @@ import { collectEntropyHistory, normalizeHyperliquidPerpFill } from "./entropy-w
 import { riseFill, riseMarketNames, riseRecord, scanRisex } from "./risex-wallet";
 import { collectTxHistory, normalizeTxFill, txAtoms, txRecord, txUsd, type TxFill } from "./txflow-wallet";
 import { collectFills, verifyEmptyPointsWeeks, type WalletFill } from "./wallet-analytics";
-import { hyperliquidGroup, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedFill, type WrappedProject, type WrappedScan } from "./farm-wrapped";
+import { hyperliquidGroup, manualOnly, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedFill, type WrappedProject, type WrappedScan } from "./farm-wrapped";
 import { readExtended } from "./farm-wrapped-extended";
 import { readPacifica } from "./farm-wrapped-pacifica";
 
@@ -30,7 +30,7 @@ export async function readWrapped(
     return parse(await response.text(), null, { parseNumber: value => value });
   }
 
-  if (project === "variational") throw new Error("Manual data only.");
+  if (manualOnly(project)) throw new Error("Manual data only.");
   if (to < from) return { project, status: "complete", days: [] };
   if (project === "extended") return readExtended(address, signal, to);
   if (project === "pacifica") return readPacifica(address, to, history);

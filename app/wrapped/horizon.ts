@@ -15,6 +15,7 @@ type Poster = {
   logo: Logo;
   markets: (MarketRow & { icon: HTMLImageElement })[];
   cover: boolean;
+  breakdown: boolean;
   height: number;
   note: string;
 };
@@ -30,6 +31,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
   const theme = palette[project?.id ?? "all"];
   const { accent } = theme;
   const volume = hasVolume(stats);
+  const volumeTitle = markets.length ? "TOTAL TRADING VOLUME" : "TRADING VOLUME";
   const active = stats.fills > 0;
   const tokens = tokenRows(stats);
   const fills = count.format(stats.fills);
@@ -94,7 +96,9 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
 
   function projectPoster(item: ProjectStats, fir: HTMLImageElement) {
     const y = (v: number) => v * posterY;
-    drawTree(ctx, item.id, symbol, fir, height, posterY);
+    // Move the tree and both secondary metrics together to make room for the venue volumes.
+    const lowerY = (v: number) => y(v + (markets.length ? 168 : 0));
+    drawTree(ctx, item.id, symbol, fir, height, lowerY);
     const status = note.toUpperCase();
     const badge = status ? Math.min(507, Math.max(298, measure(status, 30, 0.049, mono).width + 60)) : 0;
     type(projectNames[item.id], left, y(311), 100, width - badge - 34, ink, -0.05);
@@ -112,19 +116,25 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
       caption("NO TRADING DATA", y(464));
       return;
     }
-    const title = volume ? "TRADING VOLUME" : points ? pointUnit(item.id).toUpperCase() : "FEES PAID";
-    const value = volume ? posterVolume(item.volume) : points ? points.split(" ")[0] : feeLabel(item.feesPaid);
+    const title = volume ? volumeTitle : points ? pointUnit(item.id).toUpperCase() : "FEES PAID";
+    const format = poster.breakdown ? volumeLabel : posterVolume;
+    const value = volume ? format(item.volume) : points ? points.split(" ")[0] : feeLabel(item.feesPaid);
     caption(title, y(464));
     amount(value, y(710), 235);
-    if (volume || (points && item.feesPaid !== null)) {
-      rule(y(928), 452);
-      caption("FEES PAID", y(1036));
-      type(feeLabel(item.feesPaid), left, y(1173), 108, 478, ink, -0.043);
+    if (markets.length) {
+      rule(y(794));
+      marketVolumes(863);
     }
-    if (item.favoriteToken) {
-      rule(y(1278), 452);
-      caption("FAVORITE TOKEN", y(1386));
-      type(item.favoriteToken, left, y(1523), 108, 465, ink, -0.044);
+    if (volume || (points && item.feesPaid !== null)) {
+      rule(lowerY(928), 452);
+      caption("FEES PAID", lowerY(1036));
+      type(feeLabel(item.feesPaid), left, lowerY(1173), 108, 478, ink, -0.043);
+    }
+    const secondary = item.favoriteToken || (volume && poster.breakdown && points.split(" ")[0]);
+    if (secondary) {
+      rule(lowerY(1278), 452);
+      caption(item.favoriteToken ? "FAVORITE TOKEN" : pointUnit(item.id).toUpperCase(), lowerY(1386));
+      type(secondary, left, lowerY(1523), 108, 465, ink, -0.044);
     }
   }
 
@@ -165,16 +175,30 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
 
   function metrics(fields: Metric[], y: number) {
     const step = (width + 28) / fields.length;
+    const cell = step - 28;
     fields.forEach(({ label, value, icon }, i) => {
       const x = left + i * step;
-      const indent = icon ? 60 : 0;
+      const centered = isProjectPoster && !!icon;
+      const scale = centered ? 0.9 : 1;
+      const labelSize = 35 * scale;
+      const indent = icon ? 60 * scale : 0;
+      // Center the mark and name as one heading, independently of the dollar amount.
+      const center = x + cell / 2;
+      const start = centered
+        ? center - Math.min(cell, indent + measure(label, labelSize, 0.005).width) / 2
+        : x;
       if (icon) {
-        const w = 46, h = w * icon.naturalHeight / icon.naturalWidth;
-        ctx.drawImage(icon, x, y * scaleY - h / 2, w, h);
+        const w = 46 * scale, h = w * icon.naturalHeight / icon.naturalWidth;
+        ctx.drawImage(icon, start, y * scaleY - h / 2, w, h);
       }
-      text(label, x + indent, y, 35, step - 28 - indent, muted, "left", 0.005);
-      text(value, x, y + 67, icon ? 48 : 58, step - 28, ink, "left", -0.025);
+      const valueSize = icon && !isProjectPoster ? 48 : 58 * scale;
+      text(label, start + indent, y, labelSize, cell - indent, muted, "left", 0.005);
+      text(value, centered ? center : x, y + 67 * scale, valueSize, cell, ink, centered ? "center" : "left");
     });
+  }
+
+  function marketVolumes(y: number) {
+    metrics(markets.map(({ name, value, icon }) => ({ label: name, value, icon })), y);
   }
 
   function ranking(y: number, bottom: number) {
@@ -193,7 +217,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
 
   function projectDetails(item: ProjectStats) {
     projectEmblem(ctx, item.id, symbol, right - 79, 303 * scaleY, 101);
-    hero(markets.length ? "TOTAL TRADING VOLUME" : "TRADING VOLUME", volumeLabel(stats.volume));
+    hero(volumeTitle, volumeLabel(stats.volume));
     const points = pointLabel(item);
     const fields: Metric[] = [{ label: "Fees paid", value: feeLabel(item.feesPaid) }];
     if (active) fields.push({ label: "Fills", value: fills }, { label: dayUnit, value: String(stats.days) });
@@ -203,9 +227,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     }
     metrics(fields, 806);
     rule(995 * scaleY);
-    if (markets.length) {
-      metrics(markets.map(({ name, value, icon }) => ({ label: name, value, icon })), 1088);
-    }
+    if (markets.length) marketVolumes(1088);
     highlight(item, markets.length ? 1304 : 1152, 52);
     ranking(markets.length ? 1425 : 1330, 1794);
     if (active) {
@@ -229,9 +251,13 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
       if (active) fields.push({ label: "Fills", value: fills }, { label: dayUnit, value: String(stats.days) });
       metrics(fields, 806);
     }
-    const start = volume ? 1104 : 920;
+    const start = volume ? (items.length > 8 ? 1056 : 1104) : 920;
     const row = Math.min(251, (1980 - start) / items.length);
     const top = start + (1980 - start - row * items.length) / 2;
+    // Reserve space on both sides of the rule, including at Stories height.
+    const diameter = Math.min(84, row * scaleY - 20);
+    const compact = row * scaleY < 100;
+    const projectX = left + diameter + 21;
     const feesX = hasPoints ? 765 : right;
     const volumeX = hasPoints ? 558 : 666;
     text("Project", left, top - 53, 33, 280, muted);
@@ -240,20 +266,21 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     if (hasPoints) text("Points", right, top - 53, 33, 210, muted, "right");
     items.forEach((item, i) => {
       const y = top + i * row, middle = y + row * 0.5;
-      const main = volume ? middle - 20 : middle;
+      const main = volume ? middle - (compact ? 17 : 20) : middle;
+      const sub = middle + (compact ? 20 : 25);
       const points = pointLabel(item);
       rule(y * scaleY);
-      logo(i, left + 42, middle * scaleY, 84);
-      text(projectNames[item.id], left + 105, main, onlyPoints ? 47 : 37, volume ? 207 : 296);
+      logo(i, left + diameter / 2, middle * scaleY, diameter);
+      text(projectNames[item.id], projectX, main, onlyPoints ? 47 : compact ? 34 : 37, volume ? 207 : 296);
       if (volume) {
-        text(item.favoriteToken ? "Fav. " + item.favoriteToken : "—", left + 105, middle + 25, 28, 198, muted, "left");
+        text(item.favoriteToken ? "Fav. " + item.favoriteToken : "—", projectX, sub, compact ? 26 : 28, 198, muted, "left");
         text(hasVolume(item) ? volumeLabel(item.volume, hasPoints) : "—", volumeX, middle, 39, volumeX - 408, ink, "right");
       }
       if (!onlyPoints) text(feeLabel(item.feesPaid), feesX, middle, 36, hasPoints ? 178 : 308, ink, "right");
       if (hasPoints && volume && points) {
         const [value, ...unit] = points.split(" ");
         text(value, right, main, 40, 214, accent, "right");
-        text(unit.join(" "), right, middle + 25, 27, 214, muted, "right");
+        text(unit.join(" "), right, sub, 27, 214, muted, "right");
       } else if (hasPoints) text(points || "—", right, middle, onlyPoints ? 46 : 36, onlyPoints ? 477 : 216, accent, "right");
     });
   }

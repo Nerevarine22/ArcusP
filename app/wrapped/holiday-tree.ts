@@ -84,6 +84,7 @@ export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageEl
   ctx.fillStyle = accent;
   for (const [x, dy, size] of [[105, 231, 42], [947, 274, 34], [301, 310, 25],
     [729, 204, 32], [898, 424, 33], [341, 446, 42], [610, 377, 28]]) {
+    if (labels.some(label => Math.abs(label.labelY - tip - dy) < 50 && Math.abs(label.x - x) < label.span / 2 + 24)) continue;
     sparkle(ctx, x, tip + dy, size, 0.92);
   }
   let seed = 2026;
@@ -101,12 +102,12 @@ export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageEl
 // Keep the tree at its original proportions. A Story moves the tip up and
 // crops the lowest branches rather than stretching the logo or type.
 export function drawTree(ctx: CanvasRenderingContext2D, id: WrappedProject, symbol: HTMLImageElement,
-  tree: HTMLImageElement, height: number, vertical: number) {
+  tree: HTMLImageElement, height: number, position: (y: number) => number) {
   const { accent } = palette[id];
-  const top = 1060 * vertical;
+  const top = position(1060);
   paintFir(ctx, tree, height, top, accent, [115, top - 50, 1380, 1560], art => {
     art.globalCompositeOperation = "destination-in";
-    const mask = art.createLinearGradient(495, 1120 * vertical, 750, 1260 * vertical);
+    const mask = art.createLinearGradient(495, position(1120), 750, position(1260));
     mask.addColorStop(0, "#0000");
     mask.addColorStop(0.32, "#0006");
     mask.addColorStop(0.96, "#000");
@@ -115,7 +116,8 @@ export function drawTree(ctx: CanvasRenderingContext2D, id: WrappedProject, symb
   });
 
   // Anchor every mark by its bottom edge to keep the gap above the fir constant.
-  const emblemHeight = id === "pacifica" ? 225 : 205;
+  // Omni's wide base needs clearance from the stars on either side.
+  const emblemHeight = id === "pacifica" ? 225 : id === "variational" ? 176 : 205;
   const cx = 802;
   const cy = top - 23 - emblemHeight / 2;
   fade(ctx, cx, cy, 248, accent, 0.135);
@@ -123,14 +125,17 @@ export function drawTree(ctx: CanvasRenderingContext2D, id: WrappedProject, symb
 
   ctx.save();
   ctx.fillStyle = accent;
-  for (const [x, y, size, opacity] of lights) sparkle(ctx, x, y * vertical, size, opacity);
+  for (const [x, y, size, opacity] of lights) {
+    const cy = position(y);
+    if (cy + size / 2 < height) sparkle(ctx, x, cy, size, opacity);
+  }
   // Fixed seed for repeatable previews, PNGs and ZIP entries.
   let seed = 479;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let i = 0; i < 230; i++) {
-    const x = 20 + random() * 1040, y = (885 + random() * 1150) * vertical;
+    const x = 20 + random() * 1040, y = position(885 + random() * 1150);
     if (Math.abs(x - cx) < 148 && Math.abs(y - cy) < 114) continue;
-    if (x < 575 && y < 1565 * vertical) continue;
+    if (x < 575 && y < position(1565)) continue;
     ctx.globalAlpha = 0.19 + random() * 0.59;
     const size = 1.6 + random() * 4;
     ctx.fillRect(x, y, size, size);

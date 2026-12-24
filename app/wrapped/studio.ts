@@ -13,6 +13,8 @@ const themes: Record<CardId, [string, string, string, number]> = {
   pacifica: ["#68dff0", "#008fad", "#031419", 0.36],
   extended: ["#4fffb5", "#009a68", "#020f0b", 0.19],
   variational: ["#68bcff", "#1659eb", "#030915", 0.61],
+  nado: ["#ff807c", "#e83d58", "#1b0911", 0.42],
+  ondo: ["#dce8ff", "#3561c4", "#050c1b", 0.48],
 };
 
 function illuminate(ctx: CanvasRenderingContext2D, id: CardId, placement: "large" | "center" | "right", logo: Logo) {

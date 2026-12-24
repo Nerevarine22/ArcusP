@@ -7,12 +7,12 @@ export const WRAPPED_START = Date.UTC(2026, 0, 1);
 export const WRAPPED_END = Date.UTC(2027, 0, 1);
 const dayMs = 86_400_000;
 
-export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "extended", "variational"] as const;
+export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica", "extended", "variational"] as const;
 export type WrappedProject = typeof wrappedProjects[number];
 export type CardId = "all" | WrappedProject;
 export const projectNames: Record<CardId, string> = {
   all: "All projects", arcus: "Arcus", txflow: "TxFlow", risex: "RISEx",
-  entropy: "Entropy", bulk: "BULK", extended: "Extended", variational: "Variational",
+  entropy: "Entropy", bulk: "BULK", pacifica: "Pacifica", extended: "Extended", variational: "Variational",
 };
 
 export type ManualPoints = Partial<Record<WrappedProject, number>>;
@@ -49,6 +49,7 @@ export function parseWallets(input: string) {
 
 export function acceptsWallet(project: WrappedProject, wallet: string) {
   if (project === "variational") return false;
+  if (project === "pacifica") return isRisexWallet(wallet) || isBulkAddress(wallet);
   return project === "bulk" ? isBulkAddress(wallet) : isRisexWallet(wallet);
 }
 

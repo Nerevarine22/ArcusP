@@ -8,10 +8,18 @@ The carousel shows labeled samples until cards are generated.
 
 Paste public addresses separated by whitespace, commas or semicolons. EVM addresses
 are checked on selected projects among Arcus, TxFlow, RISEx and Entropy.
-BULK uses Solana addresses. Repeated EVM addresses count once regardless of case.
+BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses.
+Repeated EVM addresses count once regardless of case.
 Solana addresses are case-sensitive. Each project receives only compatible addresses
 through `POST /api/wrapped`. Wrapped keeps the scans in page memory and skips research
 collection. No wallet connection or signature is needed.
+
+For Pacifica, enter each trading account separately. The public
+[trade history API](https://docs.pacifica.fi/api-documentation/api/rest-api/account/get-trade-history)
+returns fills by account. Wrapped reads up to 50 pages of 1,000 records per
+address and counts perpetual trades only. Incomplete scans are flagged.
+[Listing subaccounts](https://docs.pacifica.fi/api-documentation/api/rest-api/subaccounts/list-subaccounts)
+requires a signature. Enter Pacifica points manually across all accounts.
 
 Trading cards count fills from 1 January 2026 UTC through the scan time or the end of
 2026, whichever comes first. Volume sums executed size times price. Each UTC date

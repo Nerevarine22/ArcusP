@@ -6,6 +6,7 @@ import { collectTxHistory, normalizeTxFill } from "./txflow-wallet";
 import { collectFills, verifyEmptyPointsWeeks, type WalletFill } from "./wallet-analytics";
 import { tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedProject, type WrappedScan } from "./farm-wrapped";
 import { readExtended } from "./farm-wrapped-extended";
+import { readPacifica } from "./farm-wrapped-pacifica";
 
 // Read only executions and rewards, without account balances or research writes.
 export async function readWrapped(
@@ -32,6 +33,7 @@ export async function readWrapped(
   if (project === "variational") throw new Error("Manual data only.");
   if (to < from) return { project, status: "complete", days: [] };
   if (project === "extended") return readExtended(address, signal, to);
+  if (project === "pacifica") return readPacifica(address, to, history);
 
   if (project === "arcus") {
     const subaccounts = Array.from({ length: 10 }, (_, index) => index);

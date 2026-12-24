@@ -155,6 +155,67 @@ test("Variational Omni manual rows combine with wallet data without creating syn
   assert.equal(manual.total.volume, "500");
 });
 
+const pacificaFill = (history_id, extra = {}) => ({
+  history_id, order_id: 75, created_at: WRAPPED_START, symbol: "SOL", side: "close_long",
+  event_type: "fulfill_taker", amount: "0.3", price: "80.5", entry_price: "60", fee: "0.04", spot_fee: null, ...extra,
+});
+
+test("Pacifica reads both address types, keeps unique fills at identical timestamps and excludes spot", async t => {
+  const cutoff = WRAPPED_START + 90 * 86400000;
+  const requests = [];
+  const first = pacificaFill("9007199254740992");
+  const second = pacificaFill("9007199254740993", { fee: "-0.01", side: "open_short", event_type: "fulfill_maker" });
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(input);
+    const account = url.searchParams.get("account");
+    const cursor = url.searchParams.get("cursor");
+    requests.push([url.origin + url.pathname, account, cursor, url.searchParams.get("start_time"),
+      url.searchParams.has("end_time"), init.method, init.headers]);
+    if (account === evm) return Response.json({ success: true, has_more: false, data: [
+      pacificaFill(15, { symbol: "ETH", price: "100", amount: "1.15", created_at: cutoff }),
+    ] });
+    if (!cursor) return Response.json({ success: true, data: [first], has_more: true, next_cursor: "next/+=" });
+    return Response.json({ success: true, has_more: false, data: [
+      first, second, pacificaFill(3, { created_at: cutoff + 1 }), pacificaFill(4, { created_at: WRAPPED_START - 1 }),
+      pacificaFill(5, { spot_fee: "0.001" }), pacificaFill(6, { side: "sell" }),
+    ] });
+  });
+  const read = wallet => readWrapped("pacifica", wallet, new AbortController().signal, cutoff);
+  const sol = await read(solana);
+  const eth = await read(evm);
+  assert.deepEqual(requests, [[solana, null], [solana, "next/+="], [evm, null]].map(([address, cursor]) =>
+    ["https://api.pacifica.fi/api/v1/trades/history", address, cursor, String(WRAPPED_START), false, "GET", { Accept: "application/json" }]));
+  assert.deepEqual(sol, { project: "pacifica", status: "complete", days: [day(0, "48.3", 2)],
+    tokens: [{ token: "SOL", volume: "48.3" }], feesPaid: "0.04" });
+  const report = buildWrappedReport([{ wallet: solana, scan: sol }, { wallet: evm, scan: eth }], { pacifica: 123.5 });
+  assert.equal(report.projects.length, 1);
+  assert.equal(pointLabel(report.projects[0]), "123.5 points");
+  assert.equal(report.projects[0].favoriteToken, "ETH");
+  assert.equal(report.total.volume, "163.3");
+  assert.equal(report.total.feesPaid, "0.08");
+  assert.equal(report.total.fills, 3);
+  assert.equal(report.total.days, 2);
+  assert.equal(report.total.favoriteToken, "ETH");
+});
+
+test("Pacifica flags malformed fills, repeated cursors and rate limits without losing valid activity", async t => {
+  let pages = [];
+  const more = { success: true, data: [pacificaFill(1)], has_more: true, next_cursor: "cursor" };
+  t.mock.method(globalThis, "fetch", async () => {
+    const page = pages.shift();
+    return page ? Response.json(page) : new Response(null, { status: 429 });
+  });
+  const read = () => readWrapped("pacifica", solana, new AbortController().signal, WRAPPED_END);
+  assert.equal((await read()).status, "unavailable");
+  for (const responses of [[more], [more, more], [{ ...more, next_cursor: null }],
+    [{ success: true, data: [pacificaFill(1), pacificaFill(2, { amount: "invalid" })], has_more: false }]]) {
+    pages = responses;
+    const scan = await read();
+    assert.equal(scan.status, "partial");
+    assert.deepEqual(scan.days, [day(0, "24.15")]);
+  }
+});
+
 test("RISEx resolves market IDs to tickers and preserves trades when the market list fails", async t => {
   const trade = { market_id: "3", side: "BUY", price: "3", size: "2", fee: "0.15", id: "1", order_id: "12",
     blockchain_data: { block_number: "100", log_index: "2" }, time: String(WRAPPED_START) + "000000" };
@@ -256,7 +317,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
   for (let count = 1; count <= example.projects.length; count++) {
     const group = { ...example, projects: example.projects.slice(0, count) };
     const cover = await draw(group, "all");
-    assert.ok(cover.includes("TOTAL TRADING VOLUME $1,596,350"));
+    assert.ok(cover.includes("TOTAL TRADING VOLUME $1,784,250"));
     assert.doesNotMatch(cover, /Fees paid|Favorite|points|Fills|AURA/i);
     assert.deepEqual(logos, [art, ...group.projects.map(row => symbol(row.id))]);
   }
@@ -300,10 +361,10 @@ test("the summary PNG shows all project logos and total volume, with optional de
     const group = { ...example, projects: example.projects.slice(0, n) };
     const cover = await draw(group, "all", false, "horizon");
     assert.deepEqual(logos, [landscape, ...group.projects.map(row => symbol(row.id))]);
-    assert.match(cover, /TOTAL TRADING VOLUME \$1,596,350/);
+    assert.match(cover, /TOTAL TRADING VOLUME \$1,784,250/);
     assert.doesNotMatch(cover, /Fees paid|Favorite|points|Fills|AURA/i);
     const details = await draw(group, "all", true, "horizon");
-    assert.ok(details.includes("$542.78") && details.includes("ETH"));
+    assert.ok(details.includes("$599.15") && details.includes("ETH"));
     if (n > 1) for (const row of group.projects) assert.ok(details.includes(pointLabel(row)));
   }
   const pointPrint = await draw(onlyPoints, "all", false, "horizon");
@@ -396,16 +457,19 @@ test("only matching wallet types reach each project, failed calls preserve other
     const { address, project } = JSON.parse(init.body);
     calls.push([url, project, address]);
     if (project === "bulk") throw new Error();
+    if (project === "pacifica") return Response.json({ project, status: "complete", days: [day(1, "12")] });
     return Response.json({ project, status: "complete", days: [], points: 250 });
   });
   const progress = [];
-  const scans = await scanWallets([evm, solana], ["bulk", "extended", "variational"], new AbortController().signal, n => progress.push(n));
-  assert.deepEqual(calls, [["/api/wrapped", "bulk", solana], ["/api/wrapped", "extended", evm]]);
-  assert.deepEqual(progress, [0, 1, 2]);
+  const scans = await scanWallets([evm, solana], ["bulk", "extended", "variational", "pacifica"], new AbortController().signal, n => progress.push(n));
+  assert.deepEqual(calls, [["/api/wrapped", "bulk", solana], ["/api/wrapped", "extended", evm],
+    ["/api/wrapped", "pacifica", evm], ["/api/wrapped", "pacifica", solana]]);
+  assert.deepEqual(progress, [0, 1, 2, 3, 4]);
   const report = buildWrappedReport(scans);
   assert.equal(report.total.partial, true);
-  assert.equal(report.projects[0].points, 250);
-  assert.equal(report.total.volume, "0");
+  assert.equal(report.projects.find(row => row.id === "extended").points, 250);
+  assert.equal(report.projects.find(row => row.id === "pacifica").volume, "24");
+  assert.equal(report.total.volume, "24");
 });
 
 test("Wrapped accepts public wallet scans in production and rejects invalid input before fetch", async t => {

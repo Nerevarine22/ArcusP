@@ -38,11 +38,11 @@ function Header({ extendedEnabled }: { extendedEnabled: boolean }) {
       <button type="button" onClick={() => dialog.current?.close()} aria-label="Close"><Icon name="close" /></button>
       <h2 id="wrapped-help">How it works</h2>
       <h3>Public addresses</h3>
-      <p>Enter EVM addresses for Arcus, TxFlow, RISEx and Entropy. Use a Solana wallet or account address for BULK. Deselect any projects you want to skip.</p>
+      <p>Arcus, TxFlow, RISEx and Entropy use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
       <p>The server sends each public address to the selected services that support it. This page keeps results in memory and leaves addresses off every card. No signature is required.</p>
       <h3>Trading activity in 2026</h3>
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
-      <p>Arcus covers subaccounts 0–9. Entropy covers io: markets on Hyperliquid. A partial card includes only the records we could load.</p>
+      <p>Arcus covers subaccounts 0–9. Entropy covers io: markets on Hyperliquid. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
       <h3>Fees and favorite tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded. A favorite token has the most trading volume in USD across the selected wallets. Ties are sorted alphabetically.</p>
       <h3>Downloads</h3>
@@ -162,7 +162,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     }
     const skipped = sources.length && wallets.find(wallet => !sources.some(project => acceptsWallet(project, wallet)));
     if (skipped) return setMessage(skipped.startsWith("0x")
-      ? "Select an EVM project for the 0x addresses." : "Select BULK for the Solana addresses.");
+      ? "Select an EVM project for the 0x addresses." : "Select BULK or Pacifica for the Solana addresses.");
 
     setMessage("");
     const request = new AbortController();

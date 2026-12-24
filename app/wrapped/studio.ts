@@ -10,6 +10,7 @@ const themes: Record<CardId, [string, string, string, number]> = {
   risex: ["#38fca0", "#009cb8", "#020e10", 0.49],
   entropy: ["#c6e9ff", "#677ce1", "#080c18", 0.9],
   bulk: ["#ffb344", "#e45115", "#130a04", 0.38],
+  pacifica: ["#68dff0", "#008fad", "#031419", 0.36],
   extended: ["#4fffb5", "#009a68", "#020f0b", 0.19],
   variational: ["#68bcff", "#1659eb", "#030915", 0.61],
 };

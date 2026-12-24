@@ -17,7 +17,7 @@ const muted = "#c9c3b8";
 const count = new Intl.NumberFormat("en-US");
 const highlights = {
   arcus: "#ffca69", txflow: "#cded59", risex: "#7ae7bc", entropy: "#9cdaff",
-  bulk: "#ff9f59", extended: "#65e0bb", variational: "#91bcff",
+  bulk: "#ff9f59", pacifica: "#75e1f2", extended: "#65e0bb", variational: "#91bcff",
 };
 type Metric = [label: string, value: string];
 

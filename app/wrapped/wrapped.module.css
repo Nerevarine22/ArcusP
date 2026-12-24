@@ -133,6 +133,7 @@
 .symbol[data-project=txflow] img { position: absolute; max-width: none; width: 338%; left: 13%; clip-path: inset(0 78% 0 0); }
 .symbol[data-project=risex] { background: #0d2b21; }
 .symbol[data-project=bulk] { background: #e6bd7b; }
+.symbol[data-project=pacifica] { background: #072c35; }
 .symbol[data-project=extended] { background: #072721; }
 .symbol[data-project=variational] { background: #102846; }
 .page .primary {
@@ -212,6 +213,7 @@
 .stack:is([data-project=arcus], [data-project=bulk]) { --glow: #ffab49; }
 .stack:is([data-project=txflow], [data-project=risex], [data-project=extended]) { --glow: #51ffac; }
 .stack:is([data-project=entropy], [data-project=variational]) { --glow: #599aff; }
+.stack[data-project=pacifica] { --glow: #50ddef; }
 .stack::before {
   content: ""; position: absolute; z-index: -2; inset: -24% -37%;
   pointer-events: none;
@@ -420,6 +422,7 @@
   .list button { gap: 8px; }
 }
 @container (max-width: 427px) {
+  .dots button { padding-inline: 3px; }
   .toolbar { gap: 8px; }
   .pager { gap: 5px; }
   .cardTools button { padding: 0 9px; gap: 6px; font-size: 13px; height: 36px; }
@@ -469,8 +472,7 @@
   .legend button { font-size: 13px; }
   .form textarea { font-size: 16px; height: 92px; padding: 13px 14px; margin-bottom: 19px; }
   .form textarea::placeholder { font-size: 14px; }
-  .choices { flex-wrap: wrap; justify-content: center; row-gap: 14px; margin: 13px -4px 20px; }
-  .choices button { font-size: 12px; width: 25%; gap: 5px; }
+  .choices { margin: 13px -4px 20px; }
   .editButtons { gap: 9px; }
   .page .pointsButton { font-size: 13px; gap: 6px; padding: 11px 9px; }
   .page .pointsButton svg:first-child { width: 16px; height: 16px; }
@@ -486,6 +488,10 @@
   .pointFields label { font-size: 13px; gap: 5px; }
   .pointFields .symbol { width: 21px; }
   .page dialog p { font-size: 14px; }
+}
+@container (max-width: 460px) {
+  .choices { flex-wrap: wrap; justify-content: center; row-gap: 14px; }
+  .choices button { font-size: 12px; width: 25%; gap: 5px; }
 }
 @container (max-width: 369px) {
   .toolbar { flex-direction: column; gap: 14px; }

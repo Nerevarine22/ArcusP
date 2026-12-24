@@ -9,8 +9,8 @@ export type CardView = { style: "horizon" | "studio"; breakdown: boolean };
 
 export const example: WrappedReport = {
   total: {
-    volume: "1596350", fills: 8692, days: 226, streak: 31, peakMonth: "November", wallets: 3, partial: false,
-    feesPaid: "542.78", favoriteToken: "ETH", manualTrading: true,
+    volume: "1784250", fills: 9930, days: 226, streak: 31, peakMonth: "November", wallets: 3, partial: false,
+    feesPaid: "599.15", favoriteToken: "ETH", manualTrading: true,
   },
   projects: [
     { id: "arcus", volume: "482300", fills: 2840, days: 74, streak: 31, peakMonth: "November", manualPoints: 12840, feesPaid: "142.35", favoriteToken: "BTC" },
@@ -18,6 +18,7 @@ export const example: WrappedReport = {
     { id: "risex", volume: "246800", fills: 1642, days: 91, streak: 24, peakMonth: "August", manualPoints: 5425.5, feesPaid: "107.43", favoriteToken: "SOL" },
     { id: "entropy", volume: "148050", fills: 951, days: 38, streak: 8, peakMonth: "April", manualPoints: 3260, feesPaid: "68.51", favoriteToken: "SNDK" },
     { id: "bulk", volume: "86000", fills: 309, days: 24, streak: 5, peakMonth: "December", manualPoints: 1840, feesPaid: "32.12", favoriteToken: "SOL" },
+    { id: "pacifica", volume: "187900", fills: 1238, days: 67, streak: 14, peakMonth: "November", manualPoints: 4680, feesPaid: "56.37", favoriteToken: "SOL" },
     { id: "extended", volume: "192400", fills: 850, days: 53, streak: 13, peakMonth: "June", points: 3860, feesPaid: "74.77", favoriteToken: "ETH" },
     { id: "variational", volume: "119300", fills: 0, days: 0, streak: 0, peakMonth: "—", manualPoints: 2810, feesPaid: "0", favoriteToken: "BTC", manualTrading: true },
   ].map(row => ({ partial: false, wallets: row.manualTrading ? 0 : 1, manualTrading: false, ...row, id: row.id as WrappedProject })),
@@ -25,12 +26,13 @@ export const example: WrappedReport = {
 
 const colors: Record<CardId, string> = {
   all: "#ceb4ff", arcus: "#fae1a0", txflow: "#b5fa80", risex: "#72ffd2",
-  entropy: "#a8d9ff", bulk: "#ffb754", extended: "#79ffbd", variational: "#8ac8ff",
+  entropy: "#a8d9ff", bulk: "#ffb754", pacifica: "#6ddced", extended: "#79ffbd", variational: "#8ac8ff",
 };
 
 export function symbol(id: WrappedProject) {
   if (id === "arcus") return "/brand/arcus-symbol.svg";
   if (id === "txflow") return "/brand/txflow/logo.svg";
+  if (id === "pacifica") return "/brand/pacifica/symbol.png";
   return "/brand/" + id + "/symbol.svg";
 }
 

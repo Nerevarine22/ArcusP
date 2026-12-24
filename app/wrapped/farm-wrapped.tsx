@@ -56,7 +56,7 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
       <p>Arcus covers subaccounts 0–9. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
       <p>Longest streak counts consecutive active days. Peak month is the month with the highest recorded trading volume.</p>
-      <p>Reports with three or more projects include a summary card. The outer ring of the chart marks the largest project volume. If a volume is missing, the chart uses bars and a dash for the missing value. Select Breakdown to see each project's volume.</p>
+      <p>Reports with three or more projects include a summary card. Each logo shows the project's trading volume. The outer ring marks the largest volume. If a volume is missing, the chart uses bars and a dash for the missing value. Select Breakdown for full amounts.</p>
       <h3>Hyperliquid markets</h3>
       <p>The Hyperliquid card shows total volume and separate amounts for native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
       <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load.</p>
@@ -325,7 +325,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     volumeLabel(summary.volume) + " total trading volume",
     summary.feesPaid === null ? "Total fees unavailable" : feeLabel(summary.feesPaid) + " total fees paid",
     summary.favoriteToken && "Favorite token " + summary.favoriteToken,
-    report.projects.map(row => projectNames[row.id]).join(", "),
+    report.projects.map(row => projectNames[row.id] + " " + (hasVolume(row) ? volumeLabel(row.volume, true) : "volume unavailable")).join(", "),
     result && summary.manualTrading && "manual data",
   ] : [
     result ? "" : "Sample", projectNames[current], summary.partial && "partial data",

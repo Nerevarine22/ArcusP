@@ -1,5 +1,5 @@
 import type { ProjectStats } from "@/lib/farm-wrapped";
-import { cardHeight, cardWidth, hasVolume, type Logo } from "./card-format";
+import { cardHeight, cardWidth, hasVolume, volumeLabel, type Logo } from "./card-format";
 import { drawSummaryTree } from "./holiday-tree";
 import { fade, left, logoColors, palette, right } from "./poster-art";
 
@@ -9,29 +9,36 @@ export function volumeAxes(items: ProjectStats[]) {
     const angle = i * Math.PI * 2 / items.length - Math.PI / 2;
     return {
       id: item.id, dx: Math.cos(angle), dy: Math.sin(angle),
+      value: hasVolume(item) ? volumeLabel(item.volume, true) : "—",
       ratio: !hasVolume(item) ? null : max ? Number(item.volume) / max : 0,
     };
   });
 }
 
-// Align the outermost badges with the margins of the headline and footer.
+// Keep the logos and their amounts on the same centerline. Place the text
+// outside the grid, above the upper badges and below the remaining ones.
 export function roseLayout(items: ProjectStats[], height = cardHeight) {
   const axes = volumeAxes(items);
-  const cx = cardWidth / 2, cy = 1110 * height / cardHeight;
-  const diameter = 112;
-  const orbit = cx - left - diameter / 2 - 2; // Allow for the badge outline.
-  const radius = orbit - diameter / 2 - 32;
+  const cx = cardWidth / 2, cy = 1110 * height / cardHeight + 28;
+  const diameter = 96, labelWidth = 144;
+  const orbit = cx - left - labelWidth / 2;
+  const radius = orbit - diameter / 2 - 26;
   // A vertex meets the tree for an even number of axes, an edge for an odd number.
   const bottom = Math.max(...axes.map(axis => axis.dy));
   return {
-    cx, cy, diameter, radius, tip: cy + radius * bottom,
-    axes: axes.map(axis => ({ ...axis, x: cx + axis.dx * orbit, y: cy + axis.dy * orbit })),
+    cx, cy, diameter, radius, labelWidth, tip: cy + radius * bottom,
+    axes: axes.map(axis => {
+      const y = cy + axis.dy * orbit;
+      return { ...axis, x: cx + axis.dx * orbit, y, labelY: y + (axis.dy < -0.01 ? -82 : 82) };
+    }),
   };
 }
 
+type Label = (value: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign) => void;
+
 export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStats[], logo: Logo,
-  height: number, tree: HTMLImageElement | null) {
-  const { axes, cx, cy, diameter, radius, tip } = roseLayout(items, height);
+  text: Label, height: number, tree: HTMLImageElement | null) {
+  const { axes, cx, cy, diameter, radius, labelWidth, tip } = roseLayout(items, height);
 
   // A fee-only manual entry has no volume. Use bars so a missing amount
   // cannot read as a zero or interrupt the line between two known amounts.
@@ -40,19 +47,17 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
     const size = Math.min(154, step * 0.72);
     const barX = left + size + 52;
     if (tree) drawSummaryTree(ctx, tree, height, cy + 375);
-    axes.forEach(({ id, ratio }, i) => {
+    const barWidth = right - barX - labelWidth - 40;
+    axes.forEach(({ id, ratio, value }, i) => {
       const y = cy + (i - (axes.length - 1) / 2) * step;
       logo(i, left + size / 2, y, size, true);
       const color = logoColors[id];
-      if (ratio === null) {
-        ctx.fillStyle = color + "88";
-        ctx.fillRect(barX, y - 2, 30, 4);
-        return;
-      }
+      text(value, right, y, 36, labelWidth, color, "right");
+      if (ratio === null) return;
       ctx.fillStyle = color + "22";
-      ctx.fillRect(barX, y - 4, right - barX, 8);
+      ctx.fillRect(barX, y - 4, barWidth, 8);
       ctx.fillStyle = color;
-      ctx.fillRect(barX, y - 4, ratio * (right - barX), 8);
+      ctx.fillRect(barX, y - 4, ratio * barWidth, 8);
     });
     return;
   }
@@ -67,7 +72,7 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
     ctx.closePath();
   }
 
-  if (tree) drawSummaryTree(ctx, tree, height, tip);
+  if (tree) drawSummaryTree(ctx, tree, height, tip, axes);
   ctx.save();
   ctx.lineJoin = "round";
   fade(ctx, cx, cy, radius * 1.55, "#3899ff", 0.25);
@@ -99,5 +104,8 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
   ctx.stroke();
   ctx.restore();
 
-  axes.forEach(({ x, y }, i) => logo(i, x, y, diameter, true));
+  axes.forEach(({ id, value, x, y, labelY }, i) => {
+    logo(i, x, y, diameter, true);
+    text(value, x, labelY, 36, labelWidth, logoColors[id], "center");
+  });
 }

@@ -93,8 +93,8 @@ The preview and ZIP include a summary card from three projects onward.
 The summary highlights total trading volume above the project logos. Total
 fees and the favorite token, when available, appear at the bottom.
 The radar at the top of the tree uses a linear scale from zero at the center
-to the largest recorded project volume at the outer ring. Only logos appear
-around the chart. Select **Breakdown** for each project's volume. If a project
+to the largest recorded project volume at the outer ring. A compact USD amount
+appears beside each logo. Select **Breakdown** for full amounts. If a project
 has no recorded volume, the chart uses horizontal bars with a dash for each
 missing amount. The sample label appears in the
 preview controls and filenames. The **Snow** switch controls the background

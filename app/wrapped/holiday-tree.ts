@@ -54,12 +54,28 @@ function paintFir(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height:
   layer.width = 0;
 }
 
-export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, tip: number) {
+export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, tip: number,
+  labels: { x: number; labelY: number }[] = []) {
   const { accent } = palette.all;
   const cx = cardWidth / 2;
   // The first needles in the kit are at 49.8% across and 2.8% down the image.
   const w = 1260, h = (height - tip) * 1.68;
-  paintFir(ctx, tree, height, tip, accent, [cx - w * 0.498, tip - h * 0.028, w, h]);
+  paintFir(ctx, tree, height, tip, accent, [cx - w * 0.498, tip - h * 0.028, w, h], art => {
+    // Fade the needles behind the bottom amounts without darkening the sky.
+    art.globalCompositeOperation = "destination-out";
+    for (const { x, labelY } of labels) {
+      if (labelY <= tip) continue;
+      art.save();
+      art.translate(x, labelY);
+      art.scale(1, 0.36);
+      const mask = art.createRadialGradient(0, 0, 72, 0, 0, 130);
+      mask.addColorStop(0, "#000e");
+      mask.addColorStop(1, "#0000");
+      art.fillStyle = mask;
+      art.fillRect(-130, -130, 260, 260);
+      art.restore();
+    }
+  });
   fade(ctx, cx, tip, 184, accent, 0.22);
 
   ctx.save();

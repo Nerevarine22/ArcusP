@@ -132,6 +132,8 @@
 .symbol[data-project=txflow] { background: #122b16; }
 .symbol[data-project=txflow] img { position: absolute; max-width: none; width: 338%; left: 13%; clip-path: inset(0 78% 0 0); }
 .symbol[data-project=risex] { background: #0d2b21; }
+.symbol[data-project=entropy] { background: #082c2a; }
+.symbol[data-project=entropy] img { width: 87%; }
 .symbol[data-project=bulk] { background: #e6bd7b; }
 .symbol[data-project=pacifica] { background: #072c35; }
 .symbol[data-project=extended] { background: #072721; }
@@ -211,8 +213,8 @@
   touch-action: pan-y;
 }
 .stack:is([data-project=arcus], [data-project=bulk]) { --glow: #ffab49; }
-.stack:is([data-project=txflow], [data-project=risex], [data-project=extended]) { --glow: #51ffac; }
-.stack:is([data-project=entropy], [data-project=variational]) { --glow: #599aff; }
+.stack:is([data-project=txflow], [data-project=risex], [data-project=extended], [data-project=entropy]) { --glow: #51ffac; }
+.stack[data-project=variational] { --glow: #599aff; }
 .stack[data-project=pacifica] { --glow: #50ddef; }
 .stack::before {
   content: ""; position: absolute; z-index: -2; inset: -24% -37%;

@@ -1,10 +1,10 @@
-import type { CardId, WrappedProject, WrappedReport } from "@/lib/farm-wrapped";
-import { hasVolume } from "./card-format";
+import { cardBrand, type CardId, type WrappedProject, type WrappedReport } from "@/lib/farm-wrapped";
+import { hasVolume, marketRows } from "./card-format";
 import { drawHorizon } from "./horizon";
 import { drawStudio } from "./studio";
 import { drawSummary } from "./summary";
 
-export { feeLabel, hasVolume, pointLabel, projectValue, volumeLabel } from "./card-format";
+export { feeLabel, hasVolume, marketRows, pointLabel, projectValue, volumeLabel } from "./card-format";
 export type CardView = { style: "horizon" | "studio"; breakdown: boolean };
 
 export const example: WrappedReport = {
@@ -16,7 +16,8 @@ export const example: WrappedReport = {
     { id: "arcus", volume: "482300", fills: 2840, days: 74, streak: 31, peakMonth: "November", manualPoints: 12840, feesPaid: "142.35", favoriteToken: "BTC" },
     { id: "txflow", volume: "321500", fills: 2100, days: 102, streak: 15, peakMonth: "October", manualPoints: 8210, feesPaid: "117.6", favoriteToken: "ETH" },
     { id: "risex", volume: "246800", fills: 1642, days: 91, streak: 24, peakMonth: "August", manualPoints: 5425.5, feesPaid: "107.43", favoriteToken: "SOL" },
-    { id: "entropy", volume: "148050", fills: 951, days: 38, streak: 8, peakMonth: "April", manualPoints: 3260, feesPaid: "68.51", favoriteToken: "SNDK" },
+    { id: "entropy", volume: "148050", fills: 951, days: 38, streak: 8, peakMonth: "April", manualPoints: 3260, feesPaid: "68.51", favoriteToken: "SNDK",
+      hyperliquidVolumes: { native: "72600", io: "45300", xyz: "30150" } },
     { id: "bulk", volume: "86000", fills: 309, days: 24, streak: 5, peakMonth: "December", manualPoints: 1840, feesPaid: "32.12", favoriteToken: "SOL" },
     { id: "pacifica", volume: "187900", fills: 1238, days: 67, streak: 14, peakMonth: "November", manualPoints: 4680, feesPaid: "56.37", favoriteToken: "SOL" },
     { id: "extended", volume: "192400", fills: 850, days: 53, streak: 13, peakMonth: "June", points: 3860, feesPaid: "74.77", favoriteToken: "ETH" },
@@ -26,14 +27,14 @@ export const example: WrappedReport = {
 
 const colors: Record<CardId, string> = {
   all: "#ceb4ff", arcus: "#fae1a0", txflow: "#b5fa80", risex: "#72ffd2",
-  entropy: "#a8d9ff", bulk: "#ffb754", pacifica: "#6ddced", extended: "#79ffbd", variational: "#8ac8ff",
+  entropy: "#97fce4", bulk: "#ffb754", pacifica: "#6ddced", extended: "#79ffbd", variational: "#8ac8ff",
 };
 
 export function symbol(id: WrappedProject) {
   if (id === "arcus") return "/brand/arcus-symbol.svg";
   if (id === "txflow") return "/brand/txflow/logo.svg";
   if (id === "pacifica") return "/brand/pacifica/symbol.png";
-  return "/brand/" + id + "/symbol.svg";
+  return "/brand/" + cardBrand(id) + "/symbol.svg";
 }
 
 function loadImage(src: string) {
@@ -51,11 +52,15 @@ export async function renderCard(
   const hasManual = items.some(item => item.manualPoints !== undefined);
   const cover = id === "all" && hasVolume(stats) && !view.breakdown;
   const horizon = view.style === "horizon";
-  const scene = !cover && items.length === 1 ? items[0].id : id;
-  const [logos, artwork] = await Promise.all([
+  const single = !cover && items.length === 1 ? items[0] : undefined;
+  const scene = cardBrand(single?.id ?? id);
+  const [logos, artwork, marketIcons] = await Promise.all([
     Promise.all(items.map(item => loadImage(symbol(item.id)))),
     horizon ? loadImage("/wrapped/horizon/" + scene + ".webp")
       : cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
+    horizon && single?.hyperliquidVolumes
+      ? Promise.all([loadImage("/brand/entropy/symbol.svg"), loadImage("/brand/trade-xyz/symbol.png")])
+      : null,
     document.fonts.load("700 60px Satoshi"),
     document.fonts.load("500 34px Satoshi"),
     horizon && document.fonts.load('400 60px "Hedvig Letters Serif"'),
@@ -76,7 +81,7 @@ export async function renderCard(
       ctx.fillStyle = key === "arcus" ? "#f3e6bc" : key === "bulk" ? "#f2bc70" : "#ffffff20";
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
     }
-    const side = key === "arcus" ? size : size * 0.72;
+    const side = key === "arcus" ? size : key === "entropy" ? size * 0.92 : size * 0.72;
     if (key === "txflow") {
       // Only the first square of the wordmark contains the TxFlow symbol.
       ctx.drawImage(img, 0, 0, img.naturalHeight, img.naturalHeight, x - side / 2, y - side / 2, side, side);
@@ -88,7 +93,11 @@ export async function renderCard(
   }
   const date = scannedAt ? new Date(scannedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Sample data";
   const note = [stats.partial && "Partial data", stats.manualTrading ? "Manual data" : !cover && hasManual && "Manual points", date].filter(Boolean).join("  ·  ");
-  if (horizon && artwork) drawHorizon(ctx, { artwork, cover, items, stats, logo, note: scannedAt ? note : date });
+  if (horizon && artwork) {
+    const icons = marketIcons && { native: logos[0], io: marketIcons[0], xyz: marketIcons[1] };
+    const markets = icons ? marketRows(single).map(row => ({ ...row, icon: icons[row.key] })) : [];
+    drawHorizon(ctx, { artwork, cover, items, stats, logo, markets, note: scannedAt ? note : date });
+  }
   else if (cover) drawSummary(ctx, report, logo, colors, scannedAt ? note : date, artwork);
   else drawStudio(ctx, id, items, stats, logo, colors, note);
   return canvas;
@@ -120,7 +129,7 @@ export async function png(card: HTMLCanvasElement): Promise<Blob> {
 }
 
 export function cardFilename(id: CardId, scannedAt: number | null) {
-  return "farm-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + id + ".png";
+  return "farm-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + ".png";
 }
 
 function download(blob: Blob, filename: string) {

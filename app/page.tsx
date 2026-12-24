@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import ThemeToggle from "@/components/theme-toggle";
@@ -5,11 +6,25 @@ import { projects } from "@/lib/projects";
 import { getTheme } from "@/lib/theme";
 import { featureFlags } from "@/lib/features";
 import "./hub.css";
+import postcard from "./wrapped-postcard.module.css";
 
 export const dynamic = "force-dynamic";
 
 function Arrow({ diagonal = false }: { diagonal?: boolean }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={diagonal ? "M6 18 18 6M6 6h12v12" : "M4 12h16m-6-6 6 6-6 6"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function WrappedPostcard() {
+  return <Link href="/wrapped" className={postcard.card}>
+    <span className={postcard.scene} aria-hidden="true">
+      <Image src="/wrapped/winter.webp" alt="" fill loading="eager"
+        sizes="(max-width: 800px) 100vw, (max-width: 1380px) 56vw, 740px" />
+    </span>
+    <div className={postcard.copy}>
+      <h2>Farm Wrapped <span>2026</span></h2>
+      <span className={postcard.action}>Create your cards <Arrow /></span>
+    </div>
+  </Link>;
 }
 
 function ProjectArtwork({ id }: { id: string }) {
@@ -39,16 +54,16 @@ export default async function Page() {
     <header className="hub-header">
       <Link href="/" className="hub-brand" aria-label="Perp tools — project selection"><span className="hub-symbol" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M4 16v4m8-10v10m8-16v16M3 10l7-5 5 2 6-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>Perp tools<span className="hub-brand-dot" aria-hidden="true">.</span></Link>
       <div className="hub-header-actions">
-        <Link className="hub-wrapped" href="/wrapped">Farm Wrapped 2026 <Arrow diagonal /></Link>
+        <a className="hub-exchanges" href="#exchanges">{available} exchanges <Arrow /></a>
         <ThemeToggle initialTheme={initialTheme} />
       </div>
     </header>
     <main>
       <section className="hub-intro" aria-labelledby="hub-heading">
         <div><p className="hub-eyebrow"><span aria-hidden="true" />POINTS & TRADING ANALYTICS</p><h1 id="hub-heading">Your perp <span>workspace.</span></h1></div>
-        <div className="hub-exchange-count" aria-label={`${available} exchanges available`}><span>{String(available).padStart(2, "0")}</span><span>EXCHANGES<br />ONE WORKSPACE</span></div>
+        <WrappedPostcard />
       </section>
-      <section className="hub-projects" aria-labelledby="projects-heading">
+      <section id="exchanges" className="hub-projects" aria-labelledby="projects-heading">
         <div className="hub-list-heading"><h2 id="projects-heading">Choose your exchange</h2><span>YOUR NEXT PERSPECTIVE <Arrow /></span></div>
         <div className="hub-project-grid">{projects.map((project, index) => {
           const live = project.status === "available" && project.href;

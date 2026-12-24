@@ -1,11 +1,12 @@
 import { pointUnit, projectNames, type ProjectStats, type WrappedStats } from "@/lib/farm-wrapped";
-import { type Logo, feeLabel, hasVolume, pointLabel, volumeLabel } from "./card-format";
+import { type Logo, type MarketRow, feeLabel, hasVolume, pointLabel, volumeLabel } from "./card-format";
 
 type Poster = {
   artwork: HTMLImageElement;
   items: ProjectStats[];
   stats: WrappedStats;
   logo: Logo;
+  markets: (MarketRow & { icon: HTMLImageElement })[];
   cover: boolean;
   note: string;
 };
@@ -16,12 +17,12 @@ const vermilion = "#cb3519";
 const muted = "#c9c3b8";
 const count = new Intl.NumberFormat("en-US");
 const highlights = {
-  arcus: "#ffca69", txflow: "#cded59", risex: "#7ae7bc", entropy: "#9cdaff",
+  arcus: "#ffca69", txflow: "#cded59", risex: "#7ae7bc", entropy: "#97fce4",
   bulk: "#ff9f59", pacifica: "#75e1f2", extended: "#65e0bb", variational: "#91bcff",
 };
 type Metric = [label: string, value: string];
 
-export function drawHorizon(ctx: CanvasRenderingContext2D, { artwork, cover, items, stats, logo, note }: Poster) {
+export function drawHorizon(ctx: CanvasRenderingContext2D, { artwork, cover, items, stats, logo, markets, note }: Poster) {
   const volume = hasVolume(stats);
   const onlyPoints = !volume && stats.feesPaid === null;
   const project = !cover && items.length === 1 ? items[0] : null;
@@ -64,6 +65,22 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, { artwork, cover, ite
     });
   }
   function projectStats(item: ProjectStats) {
+    if (markets.length) {
+      const tints = { native: highlights.entropy, io: "#b8ddff", xyz: "#ffcc66" };
+      markets.forEach(({ name, value, key, icon }, i) => {
+        const x = 210 + 330 * i;
+        const width = key === "io" ? 38 : 49;
+        const height = width * icon.naturalHeight / icon.naturalWidth;
+        ctx.font = "700 33px Satoshi, sans-serif";
+        ctx.letterSpacing = "-0.66px";
+        const labelWidth = Math.min(220, ctx.measureText(name).width);
+        const left = x - (width + 10 + labelWidth) / 2;
+        ctx.drawImage(icon, left, 901 - height / 2, width, height);
+        text(name, left + width + 10, 901, 33, 220, paper, "left", 700, -0.02);
+        text(value, x, 959, 53, 300, tints[key], "center");
+      });
+      rule(1005);
+    }
     const primary: Metric[] = [];
     if (!onlyPoints && pointLabel(item)) {
       const unit = pointUnit(item.id);
@@ -71,9 +88,10 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, { artwork, cover, ite
     }
     if (volume) primary.push(["Fees paid", feeLabel(stats.feesPaid)], ["Favorite token", stats.favoriteToken || "—"]);
     if (!primary.length) badge(0, 540, 1111, 158);
+    else if (markets.length) metrics(primary, 1044, 48);
     else metrics(primary, stats.fills ? 1033 : 1080, stats.fills ? 58 : 68, highlights[item.id]);
     if (stats.fills) {
-      rule(1130);
+      rule(markets.length ? 1139 : 1130);
       metrics([
         ["Fills", count.format(stats.fills)], ["Active days", String(stats.days)],
         ["Longest streak", stats.streak + (stats.streak === 1 ? " day" : " days")], ["Peak month", stats.peakMonth],
@@ -129,7 +147,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, { artwork, cover, ite
   }
   rule(142, "#19191680");
 
-  const label = volume ? project ? "TRADING VOLUME" : "TOTAL TRADING VOLUME"
+  const label = volume ? project && !markets.length ? "TRADING VOLUME" : "TOTAL TRADING VOLUME"
     : onlyPoints ? project ? "PROJECT TOTAL" : "POINTS BY PROJECT" : "FEES PAID";
   const hero = volume ? volumeLabel(stats.volume) : !onlyPoints ? feeLabel(stats.feesPaid)
     : project ? pointLabel(project) : items.length + " projects";

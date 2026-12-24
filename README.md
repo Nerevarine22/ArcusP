@@ -24,7 +24,15 @@ requires a signature. Enter Pacifica points manually across all accounts.
 Trading cards count fills from 1 January 2026 UTC through the scan time or the end of
 2026, whichever comes first. Volume sums executed size times price. Each UTC date
 with a fill contributes one active day across all included wallets. Arcus covers
-subaccounts 0–9 and Entropy covers Hyperliquid `io:` markets. Incomplete history
+subaccounts 0–9. The Hyperliquid card uses one `userFillsByTime` history per
+address and combines native perpetuals, Entropy IO (`io:`) and trade.xyz (`xyz:`).
+Each fill contributes once. Spot and other HIP-3 deployments are excluded. The
+market prefix identifies the deployment regardless of the trading interface.
+The existing `entropy` scan key and manual Entropy points field are retained.
+Wrapped checks up to eight pages of 2,000 records each. It flags scans at the
+[documented retention threshold](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint)
+of 10,000 fills as partial, even when the API returns additional rows. Empty
+groups on a partial card show a dash. Incomplete history
 is marked on the affected cards. Fees paid are positive execution charges in USD
 and USDC before rebates. Funding is excluded. Other fee currencies and unknown
 tickers are skipped and marked as partial data. The favorite token is the base

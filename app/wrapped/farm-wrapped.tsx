@@ -6,7 +6,7 @@ import {
   acceptsWallet, buildWrappedReport, parseWallets, parseWrappedPoints, pointUnit, projectNames, wrappedProjects,
   type CardId, type ManualPoints, type ManualProject, type ManualTrading, type WalletScan, type WrappedProject, type WrappedReport,
 } from "@/lib/farm-wrapped";
-import { cardFilename, downloadCards, example, feeLabel, hasVolume, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
+import { cardFilename, downloadCards, example, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
 import { Icon, ProjectIcon } from "./icons";
 import { scanWallets } from "./scan";
 import { TradingEditor } from "./trading-editor";
@@ -38,11 +38,14 @@ function Header({ extendedEnabled }: { extendedEnabled: boolean }) {
       <button type="button" onClick={() => dialog.current?.close()} aria-label="Close"><Icon name="close" /></button>
       <h2 id="wrapped-help">How it works</h2>
       <h3>Public addresses</h3>
-      <p>Arcus, TxFlow, RISEx and Entropy use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
+      <p>Arcus, TxFlow, RISEx and Hyperliquid use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
       <p>The server sends each public address to the selected services that support it. This page keeps results in memory and leaves addresses off every card. No signature is required.</p>
       <h3>Trading activity in 2026</h3>
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
-      <p>Arcus covers subaccounts 0–9. Entropy covers io: markets on Hyperliquid. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
+      <p>Arcus covers subaccounts 0–9. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
+      <h3>Hyperliquid markets</h3>
+      <p>The Hyperliquid card combines native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
+      <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load. Manual points apply to Entropy only.</p>
       <h3>Fees and favorite tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded. A favorite token has the most trading volume in USD across the selected wallets. Ties are sorted alphabetically.</p>
       <h3>Downloads</h3>
@@ -103,7 +106,7 @@ function PointEditor({ selected, points, apply, close }: {
       <p>Enter one total per project across all wallets. Use a dot or comma for decimals and omit thousands separators.</p>
       <div className={styles.pointFields}>
         {ids.map(id => <div key={id}>
-          <label htmlFor={"points-" + id}><ProjectIcon id={id} />{projectNames[id]} {pointUnit(id)}</label>
+          <label htmlFor={"points-" + id}><ProjectIcon id={id} />{id === "entropy" ? pointUnit(id) : projectNames[id] + " " + pointUnit(id)}</label>
           <input id={"points-" + id} inputMode="decimal" autoComplete="off" spellCheck={false}
             value={draft[id] ?? ""} placeholder="Optional"
             aria-invalid={invalid.includes(id)} aria-describedby={invalid.includes(id) ? "points-error" : undefined}
@@ -209,7 +212,8 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     <div className={styles.choices} role="group" aria-labelledby="wrapped-projects">
       {wrappedProjects.map(id => {
         const chosen = selected.includes(id);
-        return <button type="button" key={id} disabled={!!progress} aria-pressed={chosen} onClick={() => {
+        return <button type="button" key={id} disabled={!!progress} aria-pressed={chosen}
+          title={id === "entropy" ? "Hyperliquid, Entropy IO and trade.xyz perpetuals" : undefined} onClick={() => {
           setSelected(chosen ? selected.filter(key => key !== id) : [...selected, id]);
           setMessage("");
         }}>
@@ -349,6 +353,8 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   ] : [
     result ? "" : "Sample", projectNames[current], summary.partial && "partial data",
     hasVolume(summary) && volumeLabel(summary.volume) + " trading volume",
+    ...marketRows(currentProject ?? (report.projects.length === 1 ? report.projects[0] : undefined))
+      .map(row => row.name + " " + (row.value === "—" ? "no data" : row.value)),
     summary.feesPaid !== null && feeLabel(summary.feesPaid) + " fees paid",
     summary.favoriteToken && "Favorite token " + summary.favoriteToken,
     summary.fills && summary.fills + " fills on " + summary.days + " days",

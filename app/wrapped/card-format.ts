@@ -1,4 +1,4 @@
-import { pointUnit, type ProjectStats, type WrappedReport } from "@/lib/farm-wrapped";
+import { hyperliquidMarkets, pointUnit, type ProjectStats, type WrappedReport } from "@/lib/farm-wrapped";
 
 export type Logo = (index: number, x: number, y: number, diameter: number, emblem?: boolean) => void;
 
@@ -40,3 +40,13 @@ export function volumeLabel(volume: string, small = false) {
   const value = amount(Number(volume), small);
   return value.startsWith("<") ? "<$0.01" : "$" + value;
 }
+
+export function marketRows(item?: ProjectStats) {
+  const volumes = item?.hyperliquidVolumes;
+  if (!volumes) return [];
+  return hyperliquidMarkets.map(({ key, name }) => ({
+    key, name, value: item.partial && volumes[key] === "0" ? "—" : volumeLabel(volumes[key]),
+  }));
+}
+
+export type MarketRow = ReturnType<typeof marketRows>[number];

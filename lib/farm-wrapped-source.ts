@@ -1,10 +1,10 @@
 import { parse } from "lossless-json";
 import { collectBulkHistory, normalizeBulkFill } from "./bulk-wallet";
-import { collectEntropyHistory, normalizeEntropyFill } from "./entropy-wallet";
+import { collectEntropyHistory, normalizeHyperliquidPerpFill } from "./entropy-wallet";
 import { riseFill, riseMarketNames, riseRecord, scanRisex } from "./risex-wallet";
-import { collectTxHistory, normalizeTxFill } from "./txflow-wallet";
+import { collectTxHistory, normalizeTxFill, txRecord } from "./txflow-wallet";
 import { collectFills, verifyEmptyPointsWeeks, type WalletFill } from "./wallet-analytics";
-import { tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedProject, type WrappedScan } from "./farm-wrapped";
+import { hyperliquidGroup, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedProject, type WrappedScan } from "./farm-wrapped";
 import { readExtended } from "./farm-wrapped-extended";
 import { readPacifica } from "./farm-wrapped-pacifica";
 
@@ -88,9 +88,11 @@ export async function readWrapped(
   }
 
   if (project === "entropy") {
+    // Unrelated markets advance the account cursor but need no financial parsing.
+    const normalize = (raw: unknown) => hyperliquidGroup(txRecord(raw).coin) ? normalizeHyperliquidPerpFill(raw) : null;
     const scan = await collectEntropyHistory(cursor => history("https://api.hyperliquid.xyz/info", {
       type: "userFillsByTime", user: address, startTime: Math.max(cursor, from), endTime: to, aggregateByTime: false,
-    }), normalizeEntropyFill, { to, limit: 2000, maxPages: 8, kind: "fills" });
+    }), normalize, { to, limit: 2000, maxPages: 8, kind: "fills" });
     return tradingActivity(project, scan.rows, to, scan.retentionLimited ? "partial" : scan.status);
   }
 

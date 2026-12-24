@@ -1,4 +1,5 @@
 import { isBulkAddress } from "./bulk-wallet";
+import { isHyperliquidPerpMarket } from "./entropy-wallet";
 import { parsePoints } from "./estimator";
 import { isRisexWallet } from "./risex-points";
 import { txAtoms, txUsd, type TxScan } from "./txflow-wallet";
@@ -10,14 +11,32 @@ const dayMs = 86_400_000;
 export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica", "extended", "variational"] as const;
 export type WrappedProject = typeof wrappedProjects[number];
 export type CardId = "all" | WrappedProject;
+// Keep the existing scan and manual points key. It now represents one combined Hyperliquid card.
+export const cardBrand = (id: CardId) => id === "entropy" ? "hyperliquid" : id;
 export const projectNames: Record<CardId, string> = {
   all: "All projects", arcus: "Arcus", txflow: "TxFlow", risex: "RISEx",
-  entropy: "Entropy", bulk: "BULK", pacifica: "Pacifica", extended: "Extended", variational: "Variational",
+  entropy: "Hyperliquid", bulk: "BULK", pacifica: "Pacifica", extended: "Extended", variational: "Variational",
 };
+
+export const hyperliquidMarkets = [
+  { key: "native", name: "Hyperliquid" },
+  { key: "io", name: "Entropy IO" },
+  { key: "xyz", name: "trade.xyz" },
+] as const;
+type HyperliquidVolumes = Record<typeof hyperliquidMarkets[number]["key"], string>;
+
+// The deployment is encoded in the market name, independent of the frontend used.
+export function hyperliquidGroup(coin: unknown) {
+  if (!isHyperliquidPerpMarket(coin)) return null;
+  if (coin.startsWith("io:")) return "io";
+  if (coin.startsWith("xyz:")) return "xyz";
+  return coin.includes(":") ? null : "native";
+}
 
 export type ManualPoints = Partial<Record<WrappedProject, number>>;
 
 export function pointUnit(id: WrappedProject) {
+  if (id === "entropy") return "Entropy points";
   return id === "bulk" ? "AURA" : id === "extended" ? "Xpoints" : "points";
 }
 
@@ -61,7 +80,7 @@ export type ManualTrading = Partial<Record<ManualProject, TradingEntry>>;
 // Only merge different quote conventions for the same base ticker. Keep contract
 // multipliers and distinct assets (e.g. 1000PEPE and PEPE) separate.
 export function wrappedToken(market: string) {
-  const name = market.trim().toUpperCase().replace(/^IO:/, "")
+  const name = market.trim().toUpperCase().replace(/^(?:IO|XYZ):/, "")
     .replace(/[-/_ ]PERP(?:ETUAL)?$/, "").replace(/[-/_ ]USD[CT]?$/, "");
   return /^[A-Z0-9][A-Z0-9_.-]{0,23}$/.test(name) && !/^(?:\d+|UNDEFINED|NULL|UNKNOWN)$/.test(name) ? name : "";
 }
@@ -91,6 +110,7 @@ export type WrappedScan = {
   days: TradingDay[];
   feesPaid?: string;
   tokens?: TokenVolume[];
+  hyperliquidVolumes?: HyperliquidVolumes;
   points?: number;
 };
 
@@ -100,18 +120,24 @@ function addVolume(totals: Map<string, bigint>, token: string, volume: bigint) {
   totals.set(token, (totals.get(token) ?? BigInt(0)) + volume);
 }
 
-// Only daily totals, gross USD fees and aggregate volume per token leave the server.
+// Only aggregates leave the server. Venue volumes describe the fills already counted in days.
 export function tradingActivity(
   project: WrappedProject, fills: WrappedFill[], now: number, status: WrappedScan["status"],
 ): WrappedScan {
   const totals = new Map<number, { volume: bigint; fills: number }>();
   const markets = new Map<string, bigint>();
+  const groups = project === "entropy" ? { native: BigInt(0), io: BigInt(0), xyz: BigInt(0) } : null;
   let paid = BigInt(0), knownFee = false;
   for (const { time, notional, fee, feeToken, market } of fills) {
     if (time < WRAPPED_START || time >= WRAPPED_END || time > now) continue;
+    const volume = txAtoms(notional);
+    if (groups) {
+      const group = hyperliquidGroup(market);
+      if (!group) continue;
+      groups[group] += volume;
+    }
     const day = Math.floor((time - WRAPPED_START) / dayMs);
     const total = totals.get(day) ?? { volume: BigInt(0), fills: 0 };
-    const volume = txAtoms(notional);
     total.volume += volume;
     total.fills++;
     totals.set(day, total);
@@ -126,6 +152,7 @@ export function tradingActivity(
   }
   return {
     project, status,
+    ...(groups && { hyperliquidVolumes: { native: txUsd(groups.native), io: txUsd(groups.io), xyz: txUsd(groups.xyz) } }),
     days: [...totals].map(([day, total]) => ({ day, volume: txUsd(total.volume), fills: total.fills })),
     feesPaid: knownFee ? txUsd(paid) : undefined,
     tokens: [...markets].map(([token, volume]) => ({ token, volume: txUsd(volume) })),
@@ -144,7 +171,9 @@ export type WrappedStats = {
   wallets: number;
   partial: boolean;
 };
-export type ProjectStats = WrappedStats & { id: WrappedProject; points?: number; manualPoints?: number };
+export type ProjectStats = WrappedStats & {
+  id: WrappedProject; points?: number; manualPoints?: number; hyperliquidVolumes?: HyperliquidVolumes;
+};
 export type WrappedReport = { total: WrappedStats; projects: ProjectStats[] };
 
 const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
@@ -195,6 +224,15 @@ function summarize(scans: WrappedScan[], wallets: number, entries: TradingEntry[
 
 export type WalletScan = { wallet: string; scan: WrappedScan };
 
+function combinedHyperliquidVolumes(scans: WrappedScan[]) {
+  const totals = { native: BigInt(0), io: BigInt(0), xyz: BigInt(0) };
+  for (const { hyperliquidVolumes } of scans) {
+    if (!hyperliquidVolumes) continue;
+    for (const { key } of hyperliquidMarkets) totals[key] += txAtoms(hyperliquidVolumes[key]);
+  }
+  return { native: txUsd(totals.native), io: txUsd(totals.io), xyz: txUsd(totals.xyz) };
+}
+
 export function buildWrappedReport(
   results: WalletScan[], points: ManualPoints = {}, selected: readonly WrappedProject[] = wrappedProjects,
   trading: ManualTrading = {},
@@ -209,16 +247,19 @@ export function buildWrappedReport(
     for (const { wallet, scan } of results) {
       if (scan.project === id) byWallet.set(isRisexWallet(wallet) ? wallet.toLowerCase() : wallet, scan);
     }
-    scans.push(...byWallet.values());
+    const projectScans = [...byWallet.values()];
+    scans.push(...projectScans);
     const participants = [...byWallet].filter(([, scan]) => scan.days.length || (scan.points ?? 0) > 0);
     const manualPoints = points[id];
     const extra = (id === "extended" || id === "variational") && !byWallet.size ? trading[id] : undefined;
     if (extra) manual.push(extra);
     if (!participants.length && manualPoints === undefined && !extra) continue;
     for (const [wallet] of participants) active.add(wallet);
-    const rewards = [...byWallet.values()].flatMap(scan => scan.points === undefined ? [] : [scan.points]);
+    const rewards = projectScans.flatMap(scan => scan.points === undefined ? [] : [scan.points]);
+    const stats = summarize(projectScans, participants.length, extra ? [extra] : []);
     projects.push({
-      id, ...summarize([...byWallet.values()], participants.length, extra ? [extra] : []), manualPoints,
+      id, ...stats, manualPoints,
+      ...(id === "entropy" && stats.fills > 0 && { hyperliquidVolumes: combinedHyperliquidVolumes(projectScans) }),
       points: rewards.length ? Number(rewards.reduce((a, b) => a + b, 0).toPrecision(15)) : undefined,
     });
   }

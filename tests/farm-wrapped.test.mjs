@@ -10,7 +10,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { WRAPPED_START, WRAPPED_END, parseWallets, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
-const { cardFilename, example, png, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { cardFilename, example, marketRows, png, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
 const { collectTxHistory } = await import("../lib/txflow-wallet.ts");
 const { scanWallets } = await import("../app/wrapped/scan.ts");
@@ -96,7 +96,7 @@ test("points apply once per selected project across wallets, including projects 
   assert.equal(report.projects[1].partial, true);
   assert.equal(report.projects[2].wallets, 0);
   assert.equal(buildWrappedReport(scans).projects.length, 1);
-  assert.equal(buildWrappedReport([], { entropy: 1 }).projects.map(pointLabel)[0], "1 point");
+  assert.equal(buildWrappedReport([], { entropy: 1 }).projects.map(pointLabel)[0], "1 Entropy point");
 });
 
 test("manual Extended Xpoints replace wallet Xpoints until cleared", () => {
@@ -124,6 +124,7 @@ test("fees are positive costs only and favorites are chosen by summed token volu
   assert.equal(unknown.feesPaid, undefined);
   assert.deepEqual(unknown.tokens, []);
   assert.equal(wrappedToken("io:SNDK"), "SNDK");
+  assert.equal(wrappedToken("xyz:SNDK"), "SNDK");
   assert.equal(wrappedToken("1000pepe-USD-PERP"), "1000PEPE");
   assert.equal(wrappedToken(evm), "");
 });
@@ -347,11 +348,16 @@ test("the summary PNG shows all project logos and total volume, with optional de
     assert.match(card, /\$123.*Fees paid.*\$4\.50.*Favorite token.*SOL.*Active days/);
   }
   const onlyPoints = buildWrappedReport([], { bulk: 500, entropy: 75 });
-  assert.match(await draw(onlyPoints, "all"), /75 points.*500 AURA/);
+  assert.match(await draw(onlyPoints, "all"), /75 Entropy points.*500 AURA/);
   assert.doesNotMatch(await draw(onlyPoints, "all"), /\$0|TRADING VOLUME/);
   for (const row of example.projects) {
     const print = await draw(example, row.id, false, "horizon");
-    assert.deepEqual(logos, ["/wrapped/horizon/" + row.id + ".webp", symbol(row.id)]);
+    if (row.id === "entropy") {
+      assert.deepEqual(logos, ["/wrapped/horizon/hyperliquid.webp", "/brand/hyperliquid/symbol.svg",
+        "/brand/hyperliquid/symbol.svg", "/brand/entropy/symbol.svg", "/brand/trade-xyz/symbol.png"]);
+      assert.match(print, /Hyperliquid.*TOTAL TRADING VOLUME \$148,050.*Hyperliquid \$72,600 Entropy IO \$45,300 trade\.xyz \$30,150/);
+      assert.ok(print.includes("Entropy points 3,260"));
+    } else assert.deepEqual(logos, ["/wrapped/horizon/" + row.id + ".webp", symbol(row.id)]);
     assert.ok(print.includes(projectValue(row)) && print.includes(pointLabel(row).split(" ")[0]));
     assert.ok(print.includes("Fees paid") && print.includes(row.favoriteToken));
     assert.equal(print.includes("Active days"), row.fills > 0);
@@ -368,7 +374,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     if (n > 1) for (const row of group.projects) assert.ok(details.includes(pointLabel(row)));
   }
   const pointPrint = await draw(onlyPoints, "all", false, "horizon");
-  assert.match(pointPrint, /75 points.*500 AURA/);
+  assert.match(pointPrint, /75 Entropy points.*500 AURA/);
   assert.doesNotMatch(pointPrint, /\$0|TRADING VOLUME|Fills|Fees paid/);
   const feePrint = await draw(buildWrappedReport([], {}, ["variational"], { variational: { feesPaid: "22.5", tokens: [] } }), "all", false, "horizon");
   assert.match(feePrint, /FEES PAID \$22.50/);
@@ -379,8 +385,9 @@ test("sample and report downloads have distinct filenames for the summary and ev
   const ids = ["all", ...wrappedProjects];
   const filenames = new Set();
   for (const id of ids) {
-    assert.equal(cardFilename(id, WRAPPED_END), `farm-wrapped-2026-${id}.png`);
-    assert.equal(cardFilename(id, null), `farm-wrapped-2026-sample-${id}.png`);
+    const name = id === "entropy" ? "hyperliquid" : id;
+    assert.equal(cardFilename(id, WRAPPED_END), `farm-wrapped-2026-${name}.png`);
+    assert.equal(cardFilename(id, null), `farm-wrapped-2026-sample-${name}.png`);
     filenames.add(cardFilename(id, WRAPPED_END));
     filenames.add(cardFilename(id, null));
   }
@@ -442,13 +449,70 @@ test("Arcus sums separate subaccounts and retains the final microsecond of 2026"
   assert.ok(!JSON.stringify(scan).includes(evm));
 });
 
-test("Entropy includes io: executions only, with no account or funding lookups", async t => {
-  const fill = { time: WRAPPED_START, coin: "io:SNDK", tid: "1", oid: "8", px: "80", sz: "3", side: "B", fee: "0", closedPnl: "0" };
-  const mock = t.mock.method(globalThis, "fetch", async () => Response.json([fill, { ...fill, coin: "BTC" }]));
+const hlFill = (coin, tid, px, extra = {}) => ({
+  time: WRAPPED_START, coin, tid, oid: "8", px, sz: "1", side: "B", fee: "0.01", feeToken: "USDC", closedPnl: "0", ...extra,
+});
+
+test("one Hyperliquid scan splits native, io and xyz perps, ignoring spot, outcomes and unrelated DEXs", async t => {
+  const native = hlFill("BTC", 1, "345");
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json([
+    native, native, hlFill("io:SNDK", 1, "80", { sz: "3" }), hlFill("xyz:SNDK", 1, "120", { fee: "-0.4" }),
+    hlFill("cash:TSLA", 9, "unavailable", { fee: null }),
+    ...["flx:BTC", "xyz2:SNDK", "notio:ETH", "@107", "PURR/USDC", "#123", "+123"].map(coin => hlFill(coin, 7, "9999")),
+  ]));
   const scan = await readWrapped("entropy", evm, new AbortController().signal, WRAPPED_END + 1);
-  assert.deepEqual(scan.days, [day(0, "240")]);
+  assert.equal(scan.status, "complete");
+  assert.deepEqual(scan.days, [day(0, "705", 3)]);
+  assert.deepEqual(scan.hyperliquidVolumes, { native: "345", io: "240", xyz: "120" });
+  assert.deepEqual(scan.tokens, [{ token: "BTC", volume: "345" }, { token: "SNDK", volume: "360" }]);
+  assert.equal(scan.feesPaid, "0.02");
   assert.equal(mock.mock.calls.length, 1);
-  assert.equal(JSON.parse(mock.mock.calls[0].arguments[1].body).type, "userFillsByTime");
+  assert.deepEqual(JSON.parse(mock.mock.calls[0].arguments[1].body), {
+    type: "userFillsByTime", user: evm, startTime: WRAPPED_START, endTime: WRAPPED_END - 1, aggregateByTime: false,
+  });
+  const second = tradingActivity("entropy", [
+    fill("ETH", "25.01", "0.04"), fill("xyz:TSLA", "2.5", "0.02", "USDC", WRAPPED_START + 86400000),
+    fill("io:OAI", "2000", "1", "USDC", WRAPPED_END),
+  ], WRAPPED_END, "complete");
+  const report = buildWrappedReport([
+    { wallet: evm, scan }, { wallet: evm.toUpperCase(), scan }, { wallet: other, scan: second },
+    { wallet: evm, scan: tradingActivity("arcus", [fill("BTC", "20", "0.01")], WRAPPED_END, "complete") },
+  ], { entropy: 125.5 });
+  assert.deepEqual(report.projects.map(row => row.id), ["arcus", "entropy"]);
+  const hl = report.projects[1];
+  assert.deepEqual(hl.hyperliquidVolumes, { native: "370.01", io: "240", xyz: "122.5" });
+  assert.equal(hl.volume, "732.51");
+  assert.equal(hl.feesPaid, "0.08");
+  assert.equal(hl.favoriteToken, "SNDK");
+  assert.equal(hl.days, 2);
+  assert.equal(hl.fills, 5);
+  assert.equal(pointLabel(hl), "125.5 Entropy points");
+  assert.equal(report.total.volume, "752.51");
+  assert.equal(report.total.favoriteToken, "BTC");
+  assert.equal(report.total.feesPaid, "0.09");
+  assert.equal(report.total.fills, 6);
+  assert.equal(report.total.days, 2);
+});
+
+test("Hyperliquid deduplicates page boundaries and flags a truncated account history", async t => {
+  const first = Array.from({ length: 2000 }, (_, i) => hlFill(i === 1999 ? "xyz:GOLD" : "cash:TSLA", i, "1.25", { time: WRAPPED_START + i }));
+  const pages = [first, [first.at(-1), hlFill("io:OAI", 2001, "1.5", { time: WRAPPED_START + 1999 })]];
+  t.mock.method(globalThis, "fetch", async () => Response.json(pages.shift() ?? first));
+  const read = () => readWrapped("entropy", evm, new AbortController().signal, WRAPPED_END);
+  const complete = await read();
+  assert.equal(complete.status, "complete");
+  assert.deepEqual(complete.hyperliquidVolumes, { native: "0", io: "1.5", xyz: "1.25" });
+  assert.deepEqual(complete.days, [day(0, "2.75", 2)]);
+  const fullReport = buildWrappedReport([{ wallet: evm, scan: complete }]);
+  assert.deepEqual(marketRows(fullReport.projects[0]).map(row => row.value), ["$0", "$1.5", "$1.25"]);
+  const partial = await read();
+  assert.equal(partial.status, "partial");
+  assert.deepEqual(partial.hyperliquidVolumes, { native: "0", io: "0", xyz: "1.25" });
+  const report = buildWrappedReport([{ wallet: evm, scan: partial }]);
+  assert.ok(report.projects[0].partial && report.total.partial);
+  assert.equal(report.total.volume, "1.25");
+  assert.deepEqual(marketRows(report.projects[0]).map(row => row.value), ["—", "—", "$1.25"]);
+  assert.deepEqual(marketRows(buildWrappedReport([], { entropy: 42 }).projects[0]), []);
 });
 
 test("only matching wallet types reach each project, failed calls preserve other results", async t => {

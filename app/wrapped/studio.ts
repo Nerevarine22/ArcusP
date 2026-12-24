@@ -1,5 +1,5 @@
 import { projectNames, type CardId, type ProjectStats, type WrappedStats } from "@/lib/farm-wrapped";
-import { type Logo, feeLabel, hasVolume, pointLabel, volumeLabel } from "./card-format";
+import { type Logo, feeLabel, hasVolume, marketRows, pointLabel, volumeLabel } from "./card-format";
 
 // Each project has its own light, shadow and curve profile. All artwork is
 // deterministic so a second render for the ZIP matches the preview.
@@ -8,7 +8,7 @@ const themes: Record<CardId, [string, string, string, number]> = {
   arcus: ["#ffe196", "#8c9b39", "#080e09", 0.08],
   txflow: ["#abff67", "#52c728", "#080f06", 0.72],
   risex: ["#38fca0", "#009cb8", "#020e10", 0.49],
-  entropy: ["#c6e9ff", "#677ce1", "#080c18", 0.9],
+  entropy: ["#97fce4", "#169988", "#031919", 0.9],
   bulk: ["#ffb344", "#e45115", "#130a04", 0.38],
   pacifica: ["#68dff0", "#008fad", "#031419", 0.36],
   extended: ["#4fffb5", "#009a68", "#020f0b", 0.19],
@@ -200,15 +200,17 @@ export function drawStudio(
     text(projectNames[project.id], 151, 99, 53, white, 442);
     text("Farm Wrapped", 901, 99, 33, muted, 244, "right", 500);
     text(year, 1014, 99, 35, accent, 99, "right");
-    const mainLabel = volume ? id === "all" ? "Total trading volume" : "Trading volume" : onlyPoints ? "Project total" : "Fees paid";
+    const mainLabel = volume ? id === "all" || project.hyperliquidVolumes ? "Total trading volume" : "Trading volume" : onlyPoints ? "Project total" : "Fees paid";
     text(mainLabel, 66, 226, 43, muted, 820, "left", 500);
     hero(volume ? volumeLabel(stats.volume) : onlyPoints ? reward : feeLabel(stats.feesPaid), 353, 163);
     if (!onlyPoints && reward) {
-      const [value, unit] = reward.split(" ");
+      const [value, ...words] = reward.split(" ");
+      const unit = words.join(" ");
       text(unit === "points" ? "Points" : unit === "point" ? "Point" : unit, 66, 518, 40, muted, 453, "left", 500);
       text(value, 64, 603, 88, accent, 480);
     }
     if (volume) {
+      marketRows(project).forEach(({ name, value }, index) => metric(name, value, 66 + index * 320, 732, 50, 290, accent));
       const y = stats.fills ? 892 : 961;
       metric("Fees paid", feeLabel(stats.feesPaid), 66, y, 83, 460);
       metric("Favorite token", stats.favoriteToken || "—", 563, y, 83, 444, accent);

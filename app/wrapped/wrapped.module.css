@@ -213,6 +213,42 @@
 .marketFields:has(.tokenRow button) .tokenRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 28px; }
 .tokenRow button { display: grid; place-items: center; min-height: 38px; }
 .marketFields .addRow { display: flex; gap: 5px; align-items: center; font-size: 14px; color: var(--accent); padding: 12px 0 3px; }
+.cover {
+  position: relative; isolation: isolate; overflow: hidden; justify-self: center; pointer-events: none;
+  width: min(100%, clamp(260px, (100svh - var(--header) - var(--inset-top) - var(--inset-bottom) - 48px) * 1080 / 2050, 430px));
+  aspect-ratio: 1080 / 2050;
+  border-radius: 16px; border: 1px solid var(--edge);
+  box-shadow: 0 24px 66px #00091678, inset 0 1px 0 #e0f5ff12;
+  background:
+    radial-gradient(ellipse 65% 45% at 50% 53%, #1a467384, transparent),
+    radial-gradient(circle at 50% 31%, #63bcff3b, transparent 17%),
+    linear-gradient(#05101edb, #061427a6 56%, #030c17f5);
+}
+.cover::before {
+  content: ""; position: absolute; inset: 33% -3% auto; aspect-ratio: 2 / 3;
+  /* Only the bright needles should cover the sky behind the tree. */
+  mask: url("/wrapped/kit/assets/fir.webp") center / cover no-repeat;
+  mask-mode: luminance;
+  background: linear-gradient(#ecfaff, var(--accent) 24%, #76b4ed 46%, #4883b900 81%);
+}
+.cover::after {
+  content: ""; position: absolute; inset: 1.7% 3.2%;
+  border: 1px solid #a5d5ff21; border-radius: 10px;
+}
+.coverYear {
+  position: absolute; width: 44%; top: 12%; left: 28%;
+  color: var(--accent); opacity: .82;
+}
+.coverYear svg { display: block; width: 100%; }
+.coverStar {
+  position: absolute; left: 50%; top: 31%; translate: -50% -50%;
+  width: 15%; aspect-ratio: 1; filter: drop-shadow(0 0 10px #80ceff);
+}
+.coverStar::before, .coverStar::after {
+  content: ""; position: absolute; inset: 0; background: #d8f4ff;
+  clip-path: polygon(50% 0, 56% 39%, 62% 45%, 100% 50%, 62% 55%, 56% 61%, 50% 100%, 44% 61%, 38% 55%, 0 50%, 38% 45%, 44% 39%);
+}
+.coverStar::after { rotate: 45deg; scale: .62; }
 .deck {
   --card-height: 2050;
   --row-gap: 16px;
@@ -355,6 +391,7 @@
   .page .results h1 { font-size: min(9.8vw, 43px); }
   .main:has(.results) { gap: 0; }
   .main:has(.results) .controls, .results { display: contents; }
+  .cover { width: min(75%, 268px); }
   .main:has(.results) .deck { grid-row: 2; margin: 10px 0 28px; }
   .page .edit { margin-bottom: 14px; }
   .list { margin-bottom: 12px; }

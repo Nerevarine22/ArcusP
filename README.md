@@ -4,12 +4,16 @@
 
 Open [Perp Wrapped](https://perp-tool.vercel.app/wrapped) from the project
 chooser or run `npm run dev` and visit [the local page](http://127.0.0.1:3000/wrapped).
-The carousel shows labeled samples until cards are generated.
+The page shows a dark winter cover until the first report is ready.
+Card controls and downloads appear only for generated reports.
 
 Paste public addresses separated by whitespace, commas or semicolons. EVM addresses
 are checked on selected projects among Arcus, TxFlow, RISEx, Hyperliquid,
 Lighter and Lighter RH.
 BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses.
+Select one project and enter multiple compatible addresses to get one combined
+card. Progress shows the unique wallet count and the completed checks.
+Each compatible wallet and project pair counts as one check.
 Repeated EVM addresses count once regardless of case.
 Solana addresses are case-sensitive. Each project receives only compatible addresses
 through `POST /api/wrapped`. Wrapped keeps the scans in page memory and skips research
@@ -83,6 +87,15 @@ once per fill. For BULK, Wrapped estimates realized PnL using
 per account and market. It replays the complete history to establish the
 starting position, then counts only 2026 gains, losses and fees.
 
+When execution history is complete and position sizes can be reconciled,
+the scan also retains the largest single-position gain and loss for each
+project. Only positions opened and fully closed during 2026 qualify. The
+calculation sums sales minus purchases and signed fees across partial fills
+and splits single-fill reversals by size. Wallets, subaccounts and markets
+are replayed separately. Incomplete histories, ambiguous order groups,
+Pacifica trades without starting sizes and manual entries are excluded.
+These amounts stay off the cards and downloads.
+
 Manual trading data stays in page memory. Use a dot or comma for decimals
 and omit digit grouping. Enter zero for known zero fees. Clear the fields and
 select **Remove data** to remove the project's entry.
@@ -96,8 +109,7 @@ The radar at the top of the tree uses a linear scale from zero at the center
 to the largest recorded project volume at the outer ring. A compact USD amount
 appears beside each logo. Select **Breakdown** for full amounts. If a project
 has no recorded volume, the chart uses horizontal bars with a dash for each
-missing amount. The sample label appears in the
-preview controls and filenames. The **Snow** switch controls the background
+missing amount. The **Snow** switch controls the background
 animation. It starts off with reduced motion and does not affect exported images.
 Project posters show trading volume, fees and the favorite token when known.
 Volumes of at least a million dollars use compact notation on those posters.
@@ -107,8 +119,7 @@ Reports without volume show the breakdown automatically.
 Use **Download PNG** below the card or in the enlarged preview to save the
 current image. The default is 1080 × 2050. Select **9:16** for 1080 × 1920
 Stories. This setting also applies to copied images and every card in the
-ZIP. Story filenames end in `-story.png`. **Download ZIP** saves all sample cards, with
-`sample-` in each filename. Generated reports have **Copy image** and
+ZIP. Story filenames end in `-story.png`. Generated reports have **Copy image** and
 **Download all cards (.zip)** for the full set.
 Cards and filenames omit wallet addresses. The renderer uses the supplied
 PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks, Manrope

@@ -30,7 +30,17 @@ function positive(amount: bigint) {
 function feeRate(value: unknown) {
   if (value === undefined) return BigInt(0);
   if (typeof value !== "string" || !/^-?\d{1,7}$/.test(value)) throw new Error("Invalid Lighter fee.");
-  return positive(BigInt(value));
+  return BigInt(value);
+}
+
+// Position fields are optional. Losing a checkpoint must not drop the order
+// from volume, fees or activity. A single account can have many order groups.
+function positionStep(instrument: string, isAsk: unknown, size: unknown, before: unknown,
+  sequence: string, lastSequence: string, signedFee: bigint): WrappedFill["position"] {
+  if (typeof isAsk !== "boolean" || typeof size !== "string" || !/^\d{1,40}(\.\d{1,18})?$/.test(size)
+    || typeof before !== "string" || !/^-?\d{1,40}(\.\d{1,18})?$/.test(before)
+    || BigInt(lastSequence) < BigInt(sequence)) return;
+  return { instrument, side: isAsk ? "SELL" : "BUY", size, startPosition: before, sequence, lastSequence, signedFee };
 }
 
 function timestamp(value: unknown) {
@@ -95,10 +105,12 @@ export async function readLighter(
         if (time < WRAPPED_START || time > to) continue;
         // Unlike the aggregate's USD fees, individual fill fees are rates
         // in millionths of notional (100 = 1 bp). Zero rates are omitted.
-        const rate = feeRate(trade[role + "_fee"]) + feeRate(trade["integrator_" + role + "_fee"]);
+        const rate = feeRate(trade[role + "_fee"]), integrator = feeRate(trade["integrator_" + role + "_fee"]);
         const volume = amount(trade);
         fills.push({ time, market: String(row.market_symbol), notional: txUsd(volume),
-          fee: txUsd(volume * rate / BigInt(1_000_000)), feeToken: "USD" });
+          fee: txUsd(volume * (positive(rate) + positive(integrator)) / BigInt(1_000_000)), feeToken: "USD",
+          position: row.fee_asset_id === "3" ? positionStep(index + ":" + row.market_id, side === "ask", trade.size,
+            trade[role + "_position_size_before"], id, id, volume * (rate + integrator) / BigInt(1_000_000)) : undefined });
       }
       const cursor = nextCursor(data.next_cursor, cursors);
       if (!cursor || !data.trades.length) break;
@@ -120,10 +132,12 @@ export async function readLighter(
     if (seen.has(key)) return;
     seen.add(key);
     if (utcDay(first) !== utcDay(last) || last > to) return splitOrder(row, index, count);
-    const fee = positive(txAtoms(row.fee)) + positive(txAtoms(row.integrator_fee ?? "0"));
+    const fee = txAtoms(row.fee), integrator = txAtoms(row.integrator_fee ?? "0");
     fills.push({
       time: first, fillCount: count, market: String(row.market_symbol), notional: txUsd(amount(row)),
-      fee: txUsd(fee), feeToken: row.fee_asset_id === "3" ? "USD" : "",
+      fee: txUsd(positive(fee) + positive(integrator)), feeToken: row.fee_asset_id === "3" ? "USD" : "",
+      position: row.fee_asset_id === "3" ? positionStep(index + ":" + row.market_id, row.is_ask, row.size,
+        row.position_size_before, identifier(row.first_trade_id), identifier(row.last_trade_id), fee + integrator) : undefined,
     });
   }
 

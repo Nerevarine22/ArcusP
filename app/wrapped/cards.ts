@@ -9,8 +9,6 @@ import { drawSummary } from "./summary";
 export { feeLabel, hasVolume, marketRows, pnlLabel, pointLabel, projectValue, volumeLabel } from "./card-format";
 export type CardView = { style: "horizon" | "studio"; breakdown: boolean; story?: boolean };
 
-export { example } from "./sample";
-
 export type SymbolId = WrappedProject | "io" | "xyz";
 
 export function symbol(id: SymbolId) {

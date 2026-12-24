@@ -10,7 +10,8 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { WRAPPED_START, WRAPPED_END, parseWallets, parseWrappedPnl, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, manualProjects, supportedWrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
-const { cardFilename, cardIds, example, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { cardFilename, cardIds, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { example } = await import("../app/wrapped/sample.ts");
 const { feeLabel, posterVolume, tokenRows, volumeHighlight } = await import("../app/wrapped/card-format.ts");
 const { volumeAxes, roseLayout } = await import("../app/wrapped/volume-rose.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
@@ -265,6 +266,49 @@ test("PnL deduplicates wallets, honors the year window, and requires complete da
   assert.equal(buildWrappedReport(rows).projects[0].realizedPnl, report.projects[0].realizedPnl);
 });
 
+test("position records combine partial closes, split reversals and ignore carry-in, open and break-even positions", () => {
+  const trade = (sequence, startPosition, side, size, notional, fee = "0", instrument = "BTC") => ({
+    ...fill(instrument, notional, fee), position: { instrument, startPosition, side, size, sequence: String(sequence) },
+  });
+  const rows = [
+    trade(1, "1", "SELL", "1", "900"), // entered last year
+    trade(2, "0", "BUY", "1", "100", "0.1"),
+    trade(3, "1", "BUY", "2", "200", "-0.02"),
+    trade(4, "3", "SELL", "1", "300", "0.2"), // a large gain on just one fill
+    trade(5, "2", "SELL", "3", "216", "0.3"), // close 2 at $72, short 1
+    trade(6, "-1", "BUY", "1", "125", "0.02"),
+    trade(7, "0", "BUY", "2", "100"),
+    trade(8, "2", "SELL", "1", "1000"), // still open
+    trade(9, "0", "SELL", "1", "10", "0", "ETH"),
+    trade(10, "-1", "BUY", "1", "10", "0", "ETH"),
+  ];
+  const scan = (fills, status = "complete") => tradingActivity("txflow", fills, WRAPPED_END, status);
+  assert.deepEqual(scan([...rows].reverse()).positionPnl, { best: "143.52", worst: "-53.12" });
+  assert.deepEqual(scan(rows.slice(0, 5)).positionPnl, { best: "143.52" });
+  assert.deepEqual(scan(rows.slice(6)).positionPnl, {});
+  assert.equal(scan(rows, "partial").positionPnl, undefined);
+  assert.equal(scan(rows.filter(row => row.position.sequence !== "4")).positionPnl, undefined);
+  assert.equal(scan([...rows, fill("ETH", "440", "0")]).positionPnl, undefined);
+  assert.equal(scan([{ ...rows[1], feeToken: "HYPE" }, ...rows.slice(2)]).positionPnl, undefined);
+  const outside = [{ ...rows[1], time: WRAPPED_START - 1 }, ...rows.slice(2, 5), { ...rows[5], time: WRAPPED_END }];
+  assert.deepEqual(scan(outside).positionPnl, {});
+  assert.doesNotMatch(JSON.stringify(scan(rows)), /instrument|startPosition|sequence|BUY|SELL/);
+});
+
+test("project records compare single positions across unique wallets and require full coverage", () => {
+  const wallet = (address, positionPnl, status = "complete") =>
+    result(address, "arcus", [day(0, "10")], { positionPnl, status });
+  const first = wallet(evm, { best: "1.000000000000000002", worst: "-0.15" });
+  const second = wallet(other, { best: "1.000000000000000001", worst: "-1.4" });
+  const report = buildWrappedReport([wallet(evm, { best: "400" }), first, second]);
+  assert.deepEqual(report.projects[0].positionPnl, { best: "1.000000000000000002", worst: "-1.4" });
+  assert.equal(report.total.positionPnl, undefined);
+  for (const missing of [wallet(other), wallet(other, {}, "partial"), wallet(other, {}, "unavailable")]) {
+    assert.equal(buildWrappedReport([first, missing]).projects[0].positionPnl, undefined);
+  }
+  assert.equal(buildWrappedReport([wallet(evm, {})]).projects[0].positionPnl, undefined);
+});
+
 test("BULK estimates from average cost across increases, reductions, flips and isolated positions only for complete history", async t => {
   const trade = (sequence, isBuy, amount, price, extra = {}) => ({
     sequence, slot: 1, timestamp: String(BigInt(WRAPPED_START + sequence) * 1000000n), symbol: "BTC-USD",
@@ -284,20 +328,27 @@ test("BULK estimates from average cost across increases, reductions, flips and i
   const complete = await read();
   assert.equal(complete.feesPaid, "1.5");
   assert.equal(complete.realizedPnl, "48.5");
+  assert.deepEqual(complete.positionPnl, { best: "39.6875" });
   coverage = "partial";
   const partial = await read();
   assert.equal(partial.realizedPnl, undefined);
+  assert.equal(partial.positionPnl, undefined);
   assert.equal(partial.feesPaid, "1.5");
 });
 
 test("TxFlow subtracts signed fees exactly once from closed PnL", async t => {
   const trade = { instrumentId: "1", tid: "2", oid: "3", coin: "BTC", time: WRAPPED_START, feeToken: "USDC",
     sz: "1", px: "100", side: "B", fee: "0.32", closedPnl: "0" };
-  t.mock.method(globalThis, "fetch", async () => Response.json({ code: 0, data: { data: [trade,
-    { ...trade, tid: "4", side: "A", closedPnl: "-10", fee: "-0.01" }], hasMore: false } }));
+  const close = { ...trade, tid: "4", side: "A", px: "90", closedPnl: "-10", fee: "-0.01" };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ code: 0, data: { data: [close, trade], hasMore: false } }));
   const scan = await readWrapped("txflow", evm, new AbortController().signal, WRAPPED_END);
   assert.equal(scan.feesPaid, "0.32");
   assert.equal(scan.realizedPnl, "-10.31");
+  assert.equal(scan.positionPnl, undefined);
+  trade.startPosition = "0";
+  close.startPosition = "1";
+  const positions = await readWrapped("txflow", evm, new AbortController().signal, WRAPPED_END);
+  assert.deepEqual(positions.positionPnl, { worst: "-10.31" });
 });
 
 test("Variational Omni manual rows combine with wallet data without creating synthetic fills or addresses", () => {
@@ -365,6 +416,29 @@ const lighterOrder = (id, extra = {}) => ({
   role: "maker", type: "trade", first_trade_id: id, last_trade_id: id, fill_count: 1,
   first_timestamp: WRAPPED_START, last_timestamp: WRAPPED_START, usd_amount: "100.25",
   fee: "0.003208", integrator_fee: "0.001", fee_asset_id: 3, ...extra,
+});
+
+test("Lighter compares closed positions across orders and rejects ambiguous grouped fills", async t => {
+  const open = lighterOrder("100", { is_ask: true, size: "2", position_size_before: "0", usd_amount: "200",
+    fee: "-0.04", integrator_fee: "0.01", last_trade_id: "102", fill_count: 2 });
+  const close = lighterOrder("103", { is_ask: false, size: "2", position_size_before: "-2", usd_amount: "180",
+    fee: "0.08", integrator_fee: "0.03" });
+  t.mock.method(globalThis, "fetch", async url => Response.json(url.includes("accountsByL1Address")
+    ? { code: 200, sub_accounts: [lighterAccount(17)] }
+    : { code: 200, trades: [close, open] }));
+  const read = () => readWrapped("lighter-rh", evm, new AbortController().signal, WRAPPED_END);
+  const scan = await read();
+  assert.deepEqual(scan.positionPnl, { best: "19.92" });
+  assert.equal(scan.feesPaid, "0.12");
+  open.last_trade_id = "104";
+  assert.equal((await read()).positionPnl, undefined);
+  open.last_trade_id = "102";
+  Object.assign(close, { size: "3", fill_count: 2, last_trade_id: "104" });
+  assert.equal((await read()).positionPnl, undefined);
+  close.position_size_before = null;
+  const incomplete = await read();
+  assert.equal(incomplete.positionPnl, undefined);
+  assert.equal(incomplete.days[0].volume, "380");
 });
 
 test("Lighter and Robinhood Chain use separate public histories, subaccounts and card totals", async t => {
@@ -910,6 +984,18 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const pnlOnly = buildWrappedReport([], {}, ["extended"], {}, { extended: "-0.25" });
   assert.equal(projectValue(pnlOnly.projects[0]), "—");
   const privatePnl = buildWrappedReport(scans, { arcus: 14, bulk: 44 }, ["arcus", "bulk"], {}, { arcus: "-4753.27", bulk: "6742" });
+  const bothWallets = buildWrappedReport([
+    result(evm, "arcus", [day(0, "100")], { feesPaid: "1", realizedPnl: "721.12", positionPnl: { best: "842.17" } }),
+    result(other, "arcus", [day(0, "230")], { feesPaid: "2.3", realizedPnl: "-195.53", positionPnl: { worst: "-316.52" } }),
+  ]);
+  assert.deepEqual(cardIds(bothWallets), ["arcus"]);
+  assert.equal(bothWallets.projects[0].realizedPnl, "525.59");
+  assert.deepEqual(bothWallets.projects[0].positionPnl, { best: "842.17", worst: "-316.52" });
+  for (const story of [false, true]) for (const details of [false, true]) {
+    const visible = await draw(bothWallets, "arcus", details, "horizon", story);
+    assert.ok(visible.includes("$330") && visible.includes("$3.30"));
+    assert.doesNotMatch(visible, /PnL|Best|Worst|525\.59|842\.17|316\.52/i);
+  }
   for (const style of ["horizon", "studio"]) {
     const card = await draw(pnlOnly, "extended", false, style);
     assert.doesNotMatch(card, /0\.25|fees paid|trading volume|Fills/i);
@@ -981,6 +1067,23 @@ test("TxFlow continues past a capped final page with an inclusive, deduplicated 
   assert.equal(tied.status, "partial");
 });
 
+test("Arcus replays executions in microsecond order and keeps subaccounts separate", async t => {
+  const row = (micros, side, price, positionEffect) => ({
+    tradeId: String(10 - micros), marketId: "1", marketDisplayName: "ETH-USD", role: "TAKER",
+    createdAt: String(WRAPPED_START * 1000 + micros), side, price, size: "1", fee: "0.01", positionEffect,
+  });
+  const data = [
+    [row(3, "SELL", "125", "CLOSE_LONG"), row(1, "BUY", "100", "OPEN_LONG")],
+    [row(4, "BUY", "105", "CLOSE_SHORT"), row(2, "SELL", "95", "OPEN_SHORT")],
+  ];
+  t.mock.method(globalThis, "fetch", async url => Response.json({ fills: data[new URL(url).searchParams.get("accountIndex")] ?? [] }));
+  const read = () => readWrapped("arcus", evm, new AbortController().signal, WRAPPED_START + 1);
+  const scan = await read();
+  assert.deepEqual(scan.positionPnl, { best: "24.98", worst: "-10.02" });
+  delete data[0][1].positionEffect;
+  assert.equal((await read()).positionPnl, undefined);
+});
+
 test("Arcus sums separate subaccounts and retains the final microsecond of 2026", async t => {
   t.mock.method(globalThis, "fetch", async url => {
     const query = new URL(url).searchParams;
@@ -1000,6 +1103,19 @@ test("Arcus sums separate subaccounts and retains the final microsecond of 2026"
 
 const hlFill = (coin, tid, px, extra = {}) => ({
   time: WRAPPED_START, coin, tid, oid: "8", px, sz: "1", side: "B", fee: "0.01", feeToken: "USDC", closedPnl: "0", ...extra,
+});
+
+test("Hyperliquid keeps same-ticker positions on distinct deployments in API order", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json([
+    hlFill("io:SNDK", 99, "10", { startPosition: "0" }),
+    hlFill("xyz:SNDK", 87, "12", { startPosition: "0", side: "A" }),
+    hlFill("io:SNDK", 5, "15", { startPosition: "1", side: "A", closedPnl: "5" }),
+    hlFill("xyz:SNDK", 4, "14", { startPosition: "-1", closedPnl: "-2" }),
+  ]));
+  const scan = await readWrapped("entropy", evm, new AbortController().signal, WRAPPED_END);
+  assert.deepEqual(scan.positionPnl, { best: "4.98", worst: "-2.02" });
+  assert.deepEqual(scan.tokens, [{ token: "SNDK", volume: "51" }]);
+  assert.equal(scan.realizedPnl, "2.96");
 });
 
 test("one Hyperliquid scan splits native, io and xyz perps, ignoring spot, outcomes and unrelated DEXs", async t => {
@@ -1063,6 +1179,19 @@ test("Hyperliquid deduplicates page boundaries and flags a truncated account his
   assert.equal(report.total.volume, "1.25");
   assert.deepEqual(marketRows(report.projects[0]).map(row => row.value), ["—", "—", "$1.25"]);
   assert.deepEqual(marketRows(buildWrappedReport([], { entropy: 42 }).projects[0]), []);
+});
+
+test("nine distinct wallets can require 53 project checks", async t => {
+  const addresses = [..."abcdef1"].map(char => "0x" + char.repeat(40));
+  const { wallets } = parseWallets([...addresses, evm, solana, "1".repeat(32)].join("\n"));
+  assert.equal(wallets.length, 9);
+  t.mock.method(globalThis, "fetch", async (_, init) =>
+    Response.json({ project: JSON.parse(init.body).project, status: "complete", days: [] }));
+  const progress = [];
+  const scans = await scanWallets(wallets, wrappedProjects, new AbortController().signal,
+    (done, total) => progress.push([done, total]));
+  assert.equal(new Set(scans.map(({ wallet, scan }) => wallet + ":" + scan.project)).size, 53);
+  assert.deepEqual(progress, Array.from({ length: 54 }, (_, i) => [i, 53]));
 });
 
 test("only matching wallet types reach each project, failed calls preserve other results", async t => {

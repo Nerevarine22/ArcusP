@@ -7,7 +7,7 @@ import {
   supportedWrappedProjects, wrappedProjects, type CardId, type ManualProject,
   type ManualTrading, type WalletScan, type WrappedProject, type WrappedReport,
 } from "@/lib/farm-wrapped";
-import { cardFilename, cardIds, downloadCards, example, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
+import { cardFilename, cardIds, downloadCards, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
 import { Icon, ProjectIcon } from "./icons";
 import { cardHeight, cardWidth, posterVolume, storyHeight, tokenRows, volumeHighlight } from "./card-format";
 import { scanWallets } from "./scan";
@@ -47,6 +47,7 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <button type="button" onClick={() => dialog.current?.close()} aria-label="Close"><Icon name="close" /></button>
       <h2 id="wrapped-help">How it works</h2>
       <h3>Public addresses</h3>
+      <p>Enter one address per line. Repeated addresses count once. Each wallet gets one check per compatible project. Each project combines activity from all your wallets on one card.</p>
       <p>Arcus, TxFlow, RISEx, Hyperliquid, Lighter and Lighter RH use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
       <p>The server sends each public address to the selected services that support it. This page keeps results in memory and leaves addresses off every card. No signature is required.</p>
       <h3>Manual entry</h3>
@@ -195,8 +196,10 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
     </div>
     <button type="submit" disabled={!!progress} className={styles.primary}>
       {progress ? <><span className={styles.progress} aria-hidden="true" style={{ transform: "scaleX(" + progress.done / progress.total + ")" }} />
-        <span role="status">Checking wallets · {progress.done} / {progress.total}</span></>
-        : <>Generate cards <Icon name="arrow" size={21} /></>}
+        <span role="status">
+          {wallets.length} {wallets.length === 1 ? "wallet" : "wallets"} · {progress.done} / {progress.total} {progress.total === 1 ? "check" : "checks"}
+        </span></>
+        : <>Get my Wrapped <Icon name="arrow" size={21} /></>}
     </button>
     {progress
       ? <button type="button" className={styles.cancel} onClick={() => controller.current?.abort()}>Cancel</button>
@@ -204,7 +207,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
   </form>;
 }
 
-function useCardArchive(report: WrappedReport, at: number | null, view: CardView) {
+function useCardArchive(report: WrappedReport, at: number, view: CardView) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function saveAll() {
@@ -223,14 +226,11 @@ function showMobilePreview() {
   if (deck) deck.scrollIntoView({ block: deck.clientHeight > window.innerHeight ? "start" : "center" });
 }
 
-function SampleArchive({ view }: { view: CardView }) {
-  const { busy, message, saveAll } = useCardArchive(example, null, view);
-  return <>
-    <button type="button" disabled={busy} onClick={saveAll} title="Download all sample cards (.zip)">
-      <Icon name="stack" />{busy ? "Preparing ZIP…" : "Download ZIP"}
-    </button>
-    {message && <div role="alert" className={styles.feedback}>{message}</div>}
-  </>;
+function WinterCover() {
+  return <div className={styles.cover} aria-hidden="true">
+    <div className={styles.coverYear}><YearMark /></div>
+    <div className={styles.coverStar} />
+  </div>;
 }
 
 function CardList({ result, current, select, edit, controls, view }: {
@@ -275,11 +275,10 @@ function CardList({ result, current, select, edit, controls, view }: {
 }
 
 function Deck({ result, current, select, view, setView }: ViewControls & {
-  result: Result | null; current: CardId; select: (id: CardId) => void;
+  result: Result; current: CardId; select: (id: CardId) => void;
 }) {
-  const report = result?.report ?? example;
+  const { report, at } = result;
   const height = view.story ? storyHeight : cardHeight;
-  const at = result?.at ?? null;
   const ids = cardIds(report);
   const index = ids.indexOf(current);
   const [rendered, setRendered] = useState<{ blob: Blob; url: string; id: CardId; report: WrappedReport; view: CardView } | null>(null);
@@ -321,14 +320,14 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   const showPoints = view.breakdown || !canToggle;
   const highlight = view.breakdown && currentProject && volumeHighlight(currentProject);
   const description = (cover ? [
-    result ? "" : "Sample", "All projects", summary.partial && "partial data",
+    "All projects", summary.partial && "partial data",
     volumeLabel(summary.volume) + " total trading volume",
     summary.feesPaid === null ? "Total fees unavailable" : feeLabel(summary.feesPaid) + " total fees paid",
     summary.favoriteToken && "Favorite token " + summary.favoriteToken,
     report.projects.map(row => projectNames[row.id] + " " + (hasVolume(row) ? volumeLabel(row.volume, true) : "volume unavailable")).join(", "),
-    result && summary.manualTrading && "manual data",
+    summary.manualTrading && "manual data",
   ] : [
-    result ? "" : "Sample", projectNames[current], summary.partial && "partial data",
+    projectNames[current], summary.partial && "partial data",
     canToggle && (view.breakdown ? volumeLabel(summary.volume) : posterVolume(summary.volume)) + " trading volume",
     highlight && highlight.value + " " + highlight.label,
     ...marketRows(currentProject)
@@ -349,7 +348,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   ]).filter(Boolean).join(", ");
 
   return <section id="wrapped-preview" className={styles.deck} data-story={view.story}
-    aria-label={result ? "Your cards" : "Example cards"}
+    aria-label="Your cards"
     onKeyDown={event => {
       if (ids.length < 2 || preview.current?.open || event.altKey || event.metaKey || event.ctrlKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -380,7 +379,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
       {ids.length > 1 && <div className={styles.pager}>
         <button type="button" onClick={() => next(-1)} aria-label="Previous card"><Icon name="previous" /></button>
         <div>
-          <span aria-live="polite">{result ? projectNames[current] : "Sample cards"} <b>{index + 1} / {ids.length}</b></span>
+          <span aria-live="polite">{projectNames[current]} <b>{index + 1} / {ids.length}</b></span>
           <div className={styles.dots}>{ids.map(id => <button key={id} type="button" aria-label={"Show " + projectNames[id] + " card"}
             aria-pressed={id === current} onClick={() => select(id)} />)}</div>
         </div>
@@ -404,9 +403,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     </dialog>
     <div className={styles.actions}>
       {pngLink}
-      {result
-        ? <button type="button" disabled={!image} onClick={copy}><Icon name="copy" />{copyState || "Copy image"}</button>
-        : <SampleArchive view={view} />}
+      <button type="button" disabled={!image} onClick={copy}><Icon name="copy" />{copyState || "Copy image"}</button>
     </div>
   </section>;
 }
@@ -452,7 +449,7 @@ export default function PerpWrapped() {
         <div hidden={!!result}><WalletForm onResult={changeResult} controls={controls} /></div>
         {result && <CardList result={result} current={current} select={pickCard} edit={() => changeResult(null)} controls={controls} view={view} />}
       </div>
-      <Deck result={result} current={current} select={select} view={view} setView={setView} />
+      {result ? <Deck result={result} current={current} select={select} view={view} setView={setView} /> : <WinterCover />}
     </main>
     {manual && <TradingEditor id={manual} trading={trading} apply={applyTrading} close={() => editTrading(null)} />}
   </div>;

@@ -3,6 +3,7 @@ import { isHyperliquidPerpMarket } from "./entropy-wallet";
 import { parsePoints } from "./estimator";
 import { isRisexWallet } from "./risex-points";
 import { txAtoms, txUsd, type TxScan } from "./txflow-wallet";
+import { closedPositionPnl, combinedPositionPnl, type PositionExecution, type PositionPnl, type PositionStep } from "./wrapped-positions";
 
 export const WRAPPED_START = Date.UTC(2026, 0, 1);
 export const WRAPPED_END = Date.UTC(2027, 0, 1);
@@ -134,6 +135,7 @@ export type WrappedScan = {
   days: TradingDay[];
   feesPaid?: string;
   realizedPnl?: string;
+  positionPnl?: PositionPnl;
   tokens?: TokenVolume[];
   hyperliquidVolumes?: HyperliquidVolumes;
   points?: number;
@@ -142,6 +144,7 @@ export type WrappedScan = {
 // The adapters normalize realized PnL to USD after signed execution fees, excluding funding.
 export type WrappedFill = {
   time: number; notional: string; fee: string; feeToken: string; market: string; realizedPnl?: string;
+  position?: PositionStep;
   // Lighter can report multiple executions in the same UTC day as one entry.
   fillCount?: number;
 };
@@ -159,7 +162,8 @@ export function tradingActivity(
   const groups = project === "entropy" ? { native: BigInt(0), io: BigInt(0), xyz: BigInt(0) } : null;
   let paid = BigInt(0), knownFee = false;
   let pnl = BigInt(0), pnlKnown = true;
-  for (const { time, notional, fee, feeToken, market, realizedPnl, fillCount = 1 } of fills) {
+  let executions: PositionExecution[] | undefined = status === "complete" ? [] : undefined;
+  for (const { time, notional, fee, feeToken, market, realizedPnl, position, fillCount = 1 } of fills) {
     if (time < WRAPPED_START || time >= WRAPPED_END || time > now) continue;
     const volume = txAtoms(notional);
     if (groups) {
@@ -183,13 +187,17 @@ export function tradingActivity(
     } else status = "partial";
     if (!usdFee || realizedPnl === undefined) pnlKnown = false;
     else if (pnlKnown) pnl += txAtoms(realizedPnl);
+    if (!position || status !== "complete") executions = undefined;
+    else executions?.push({ ...position, time, value: volume, fee: cost, grouped: fillCount > 1 });
   }
+  const positionPnl = executions?.length ? closedPositionPnl(executions) : undefined;
   return {
     project, status,
     ...(groups && { hyperliquidVolumes: { native: txUsd(groups.native), io: txUsd(groups.io), xyz: txUsd(groups.xyz) } }),
     days: [...totals].map(([day, total]) => ({ day, volume: txUsd(total.volume), fills: total.fills })),
     feesPaid: knownFee ? txUsd(paid) : undefined,
     ...(pnlKnown && totals.size > 0 && { realizedPnl: txUsd(pnl) }),
+    ...(positionPnl && { positionPnl }),
     tokens: [...markets].map(([token, volume]) => ({ token, volume: txUsd(volume) })),
   };
 }
@@ -210,6 +218,7 @@ export type WrappedStats = {
 export type ProjectStats = WrappedStats & {
   id: WrappedProject; points?: number; manualPoints?: number; hyperliquidVolumes?: HyperliquidVolumes;
   realizedPnl?: string; manualPnl?: boolean;
+  positionPnl?: PositionPnl;
 };
 export type WrappedReport = { total: WrappedStats; projects: ProjectStats[] };
 
@@ -293,12 +302,14 @@ export function buildWrappedReport(
     const rewards = projectScans.flatMap(scan => scan.points === undefined ? [] : [scan.points]);
     const stats = summarize(projectScans, participants.length, extra ? [extra] : []);
     const traded = projectScans.filter(scan => scan.days.length);
+    const positionPnl = !stats.partial && combinedPositionPnl(traded.map(scan => scan.positionPnl));
     // A missing wallet or an unknown fill must never turn into a zero or a misleading net result.
     const automaticPnl = !stats.partial && traded.length && traded.every(scan => scan.realizedPnl !== undefined)
       ? txUsd(traded.reduce((sum, scan) => sum + txAtoms(scan.realizedPnl), BigInt(0))) : undefined;
     projects.push({
       id, ...stats, manualPoints,
       realizedPnl: pnl[id] ?? automaticPnl, manualPnl: pnl[id] !== undefined,
+      ...(positionPnl && { positionPnl }),
       ...(id === "entropy" && stats.fills > 0 && { hyperliquidVolumes: combinedHyperliquidVolumes(projectScans) }),
       points: rewards.length ? Number(rewards.reduce((a, b) => a + b, 0).toPrecision(15)) : undefined,
     });

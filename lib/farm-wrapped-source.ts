@@ -70,7 +70,7 @@ export async function readWrapped(
     const scan = await collectTxHistory((offset, endTimeMs) => history("https://rpc.txflow.com/info", {
       type: "userFills", user: address, accountType: ["perp"], startTimeMs: from, endTimeMs, limit: 300, offset,
     }), normalizeTxFill, { from, to, limit: 300, maxPages: 80, windowLimit: 2000 });
-    return tradingActivity(project, scan.rows.map(netFill), to, scan.status);
+    return tradingActivity(project, scan.rows.map(fill => netFill(fill, fill.sequence)), to, scan.status);
   }
 
   if (project === "risex") {
@@ -87,6 +87,7 @@ export async function readWrapped(
     // RISEx includes the fee in realized_pnl. Its fallback zero is not a reported result.
     return tradingActivity(project, scan.rows.map(fill => ({
       ...fill, market: names?.get(fill.instrument) ?? "",
+      position: positionStep(fill),
       realizedPnl: fill.closedPnlKnown ? fill.closedPnl : undefined,
     })), to, scan.status);
   }
@@ -97,7 +98,9 @@ export async function readWrapped(
     const scan = await collectEntropyHistory(cursor => history("https://api.hyperliquid.xyz/info", {
       type: "userFillsByTime", user: address, startTime: Math.max(cursor, from), endTime: to, aggregateByTime: false,
     }), normalize, { to, limit: 2000, maxPages: 8, kind: "fills" });
-    return tradingActivity(project, scan.rows.map(netFill), to, scan.retentionLimited ? "partial" : scan.status);
+    // Hyperliquid trade IDs are not chronological within one millisecond.
+    return tradingActivity(project, scan.rows.map((fill, i) => netFill(fill, String(i))), to,
+      scan.retentionLimited ? "partial" : scan.status);
   }
 
   const scan = await collectBulkHistory(cursor => history("https://mainnet-api1.bulk.trade/api/v1/account", {
@@ -106,11 +109,17 @@ export async function readWrapped(
   return tradingActivity(project, scan.status === "complete" ? bulkTradingFills(scan.rows) : scan.rows, to, scan.status);
 }
 
+function positionStep(fill: TxFill, startPosition = fill.startPosition, sequence = fill.sequence) {
+  const { instrument, marginMode, side, size } = fill;
+  return { instrument: marginMode + ":" + instrument, side, size, startPosition, sequence };
+}
+
 // TxFlow and Hyperliquid report the price change separately from the signed fee.
-function netFill(fill: TxFill): WrappedFill {
+function netFill(fill: TxFill, sequence: string): WrappedFill {
   const { time, market, notional, fee, feeToken } = fill;
   const realizedPnl = txUsd(txAtoms(fill.closedPnl) - txAtoms(fee));
-  return { time, market, notional, fee, feeToken, realizedPnl };
+  const position = fill.startPosition === null ? undefined : positionStep(fill, fill.startPosition, sequence);
+  return { time, market, notional, fee, feeToken, realizedPnl, position };
 }
 
 // BULK has no realized field. Replay complete history, including pre-2026 entries,
@@ -121,6 +130,7 @@ function bulkTradingFills(fills: BulkFill[]): WrappedFill[] {
   return anchorBulkFills(fills, null, false).map(fill => {
     const { time, market, instrument, notional, fee, feeToken } = fill;
     const position = positions.get(instrument) ?? { size: zero, cost: zero };
+    const step = positionStep(fill, txUsd(position.size));
     const amount = txAtoms(fill.size), value = txAtoms(notional);
     const buy = fill.side === "BUY";
     let realized = -txAtoms(fee);
@@ -136,7 +146,7 @@ function bulkTradingFills(fills: BulkFill[]): WrappedFill[] {
     }
     position.size += buy ? amount : -amount;
     positions.set(instrument, position);
-    return { time, market, notional, fee, feeToken, realizedPnl: txUsd(realized) };
+    return { time, market, notional, fee, feeToken, realizedPnl: txUsd(realized), position: step };
   });
 }
 
@@ -145,5 +155,11 @@ function arcusResult(fills: WalletFill[], status: WrappedScan["status"], to: num
     time: Math.floor(fill.createdAtMicros / 1000), notional: fill.notionalUsd,
     fee: fill.feeUsd, feeToken: "USD", market: fill.market,
     realizedPnl: fill.closedPnl, // Arcus already includes the fee in closedPnl.
+    position: {
+      instrument: fill.subaccount + ":" + (fill.marketId ?? fill.market),
+      side: fill.side, size: fill.size,
+      startPosition: /^OPEN_(LONG|SHORT)$/.test(fill.positionEffect ?? "") ? "0" : null,
+      sequence: String(fill.createdAtMicros) + (fill.sequenceNumber ?? (/^\d+$/.test(fill.tradeId) ? fill.tradeId : "0")).padStart(20, "0"),
+    },
   })), to, status);
 }

@@ -217,8 +217,12 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
           setSelected(chosen ? selected.filter(key => key !== id) : [...selected, id]);
           setMessage("");
         }}>
-          <span><ProjectIcon id={id} />{chosen && <i><Icon name="check" size={10} /></i>}</span>
-          {projectNames[id]}
+          <span>
+            <ProjectIcon id={id} />
+            {id === "entropy" && <><ProjectIcon id="io" /><ProjectIcon id="xyz" /></>}
+            {chosen && <i><Icon name="check" size={10} /></i>}
+          </span>
+          {id === "entropy" ? "Hyperliquid & HIP-3" : projectNames[id]}
         </button>;
       })}
     </div>

@@ -1,5 +1,4 @@
-import { symbol } from "./cards";
-import type { WrappedProject } from "@/lib/farm-wrapped";
+import { symbol, type SymbolId } from "./cards";
 import styles from "./wrapped.module.css";
 
 const paths = {
@@ -29,7 +28,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
   </svg>;
 }
 
-export function ProjectIcon({ id }: { id: WrappedProject }) {
+export function ProjectIcon({ id }: { id: SymbolId }) {
   return <span aria-hidden="true" className={styles.symbol} data-project={id}>
     <img src={symbol(id)} alt="" />
   </span>;

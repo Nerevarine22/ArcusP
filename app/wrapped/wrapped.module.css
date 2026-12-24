@@ -107,12 +107,12 @@
 .form textarea::placeholder { color: #9694a9; font: 500 15px/1.5 Satoshi, sans-serif; }
 .form textarea:hover { border-color: #ffffff46; }
 .form textarea:focus { border-color: #bba2ff; box-shadow: 0 0 0 4px #b79afb15, 0 4px 30px #7b47d00d; }
-.choices { display: flex; justify-content: space-between; margin: 18px -6px 24px; }
+.choices { display: flex; justify-content: space-between; margin: 18px -3px 24px; }
 .choices button {
-  display: grid; justify-items: center; min-width: 59px; gap: 9px;
+  display: grid; justify-items: center; min-width: 44px; gap: 9px; white-space: nowrap;
   font-size: 13px; color: #e5e2ed; border-radius: 8px;
 }
-.choices button > span { position: relative; }
+.choices button > span { position: relative; display: flex; }
 .choices button[aria-pressed=false] { opacity: .56; filter: grayscale(1); }
 .choices button[aria-pressed=false]:hover { opacity: .86; }
 .choices i {
@@ -134,6 +134,12 @@
 .symbol[data-project=risex] { background: #0d2b21; }
 .symbol[data-project=entropy] { background: #082c2a; }
 .symbol[data-project=entropy] img { width: 87%; }
+.choices .symbol + .symbol { margin-left: -.6em; outline: 2px solid var(--paper, #0d0c15); }
+.choices .symbol[data-project=entropy] img { width: 80%; translate: -11% 0; }
+.symbol[data-project=io] { background: #181b19; }
+.symbol[data-project=io] img { width: 54%; translate: -10% 0; }
+.symbol[data-project=xyz] { background: #211c12; }
+.symbol[data-project=xyz] img { width: 74%; translate: 0 -4%; }
 .symbol[data-project=bulk] { background: #e6bd7b; }
 .symbol[data-project=pacifica] { background: #072c35; }
 .symbol[data-project=extended] { background: #072721; }
@@ -418,7 +424,6 @@
 }
 @media(max-width: 1180px) {
   .main { width: 87%; }
-  .choices button { min-width: 45px; font-size: 12px; }
   .symbol { width: 40px; }
   .page .pointsButton { gap: 7px; padding: 12px; }
   .list button { gap: 8px; }
@@ -442,7 +447,6 @@
   .page .edit { margin-bottom: 14px; }
   .list { margin-bottom: 12px; }
   .intro { margin: 12px 0 26px; }
-  .choices button { min-width: 12%; }
   .deck { width: min(100%, 460px); gap: 19px; }
   .header nav { gap: 20px; font-size: 13px; }
 }
@@ -491,9 +495,13 @@
   .pointFields .symbol { width: 21px; }
   .page dialog p { font-size: 14px; }
 }
-@container (max-width: 460px) {
-  .choices { flex-wrap: wrap; justify-content: center; row-gap: 14px; }
-  .choices button { font-size: 12px; width: 25%; gap: 5px; }
+@container (max-width: 515px) {
+  .choices button { font-size: 12px; }
+  .choices .symbol { width: 40px; }
+}
+@container (max-width: 475px) {
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr) minmax(max-content, 1fr); row-gap: 14px; }
+  .choices button { gap: 5px; }
 }
 @container (max-width: 369px) {
   .toolbar { flex-direction: column; gap: 14px; }

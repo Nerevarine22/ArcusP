@@ -30,9 +30,13 @@ const colors: Record<CardId, string> = {
   entropy: "#97fce4", bulk: "#ffb754", pacifica: "#6ddced", extended: "#79ffbd", variational: "#8ac8ff",
 };
 
-export function symbol(id: WrappedProject) {
+export type SymbolId = WrappedProject | "io" | "xyz";
+
+export function symbol(id: SymbolId) {
   if (id === "arcus") return "/brand/arcus-symbol.svg";
   if (id === "txflow") return "/brand/txflow/logo.svg";
+  if (id === "io") return "/brand/entropy/symbol.svg";
+  if (id === "xyz") return "/brand/trade-xyz/symbol.png";
   if (id === "pacifica") return "/brand/pacifica/symbol.png";
   return "/brand/" + cardBrand(id) + "/symbol.svg";
 }
@@ -59,7 +63,7 @@ export async function renderCard(
     horizon ? loadImage("/wrapped/horizon/" + scene + ".webp")
       : cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
     horizon && single?.hyperliquidVolumes
-      ? Promise.all([loadImage("/brand/entropy/symbol.svg"), loadImage("/brand/trade-xyz/symbol.png")])
+      ? Promise.all([loadImage(symbol("io")), loadImage(symbol("xyz"))])
       : null,
     document.fonts.load("700 60px Satoshi"),
     document.fonts.load("500 34px Satoshi"),

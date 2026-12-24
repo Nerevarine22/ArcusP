@@ -53,6 +53,7 @@ const snapshots = [
   { week: 9, distributed_at: "2026-12-02T20:00:00Z", file: "leaderboard-season-1-2026-12-02.json" },
   { week: 10, distributed_at: "2026-12-09T20:00:00Z", file: "leaderboard-season-1-2026-12-10.json" },
   { week: 11, distributed_at: "2026-12-16T20:00:00Z", file: "leaderboard-season-1-2026-12-18.json" },
+  { week: 12, distributed_at: "2026-12-23T20:00:00Z", file: "leaderboard-season-1-2026-12-24.json" },
 ];
 
 export async function readLeaderboard(): Promise<Snapshot> {

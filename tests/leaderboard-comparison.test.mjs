@@ -5,12 +5,12 @@ import { getPointsComparison, readLeaderboard, readPreviousLeaderboard } from '.
 const entry = (points, name = 'Test User') => ({ rank: 1, name, tier: 'Silver', points });
 const snapshot = (points) => ({ season: 'Season 1', points_visible: true, total: 1, updated_at: '2026-10-09T11:13:42Z', entries: [entry(points)], by_name: { 'test user': 0 } });
 
-test('compares the 18 December Witty Phoenix entry with the 10 December snapshot', async () => {
+test('compares the 24 December Witty Phoenix entry with the 18 December snapshot', async () => {
   const [current, previous] = await Promise.all([readLeaderboard(), readPreviousLeaderboard()]);
   const result = getPointsComparison(previous, current.entries[current.by_name['witty phoenix']]);
-  assert.equal(current.entries[current.by_name['witty phoenix']].points, 191.62);
-  assert.equal(result.previous_points, 162.02);
-  assert.equal(Number(result.change_percent.toFixed(2)), 18.27);
+  assert.equal(current.entries[current.by_name['witty phoenix']].points, 228.94);
+  assert.equal(result.previous_points, 191.62);
+  assert.equal(Number(result.change_percent.toFixed(2)), 19.48);
 });
 
 test('reports growth, decline, unchanged points, and loss to zero', () => {

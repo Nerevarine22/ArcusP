@@ -8,7 +8,7 @@ export const WRAPPED_START = Date.UTC(2026, 0, 1);
 export const WRAPPED_END = Date.UTC(2027, 0, 1);
 const dayMs = 86_400_000;
 
-export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica"] as const;
+export const wrappedProjects = ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica", "lighter", "lighter-rh"] as const;
 // Manual entries are included in reports, never in the wallet picker.
 export const manualProjects = ["extended", "variational", "nado", "ondo"] as const;
 export type ManualProject = typeof manualProjects[number];
@@ -20,6 +20,7 @@ export const cardBrand = (id: CardId) => id === "entropy" ? "hyperliquid" : id;
 export const projectNames: Record<CardId, string> = {
   all: "All projects", arcus: "Arcus", txflow: "TxFlow", risex: "RISEx",
   entropy: "Hyperliquid", bulk: "BULK", pacifica: "Pacifica",
+  lighter: "Lighter", "lighter-rh": "Lighter RH",
   extended: "Extended", variational: "Variational", nado: "Nado", ondo: "ONDO",
 };
 export const entryNames = { ...projectNames, variational: "Omni" };
@@ -141,6 +142,8 @@ export type WrappedScan = {
 // The adapters normalize realized PnL to USD after signed execution fees, excluding funding.
 export type WrappedFill = {
   time: number; notional: string; fee: string; feeToken: string; market: string; realizedPnl?: string;
+  // Lighter can report multiple executions in the same UTC day as one entry.
+  fillCount?: number;
 };
 
 function addVolume(totals: Map<string, bigint>, token: string, volume: bigint) {
@@ -156,7 +159,7 @@ export function tradingActivity(
   const groups = project === "entropy" ? { native: BigInt(0), io: BigInt(0), xyz: BigInt(0) } : null;
   let paid = BigInt(0), knownFee = false;
   let pnl = BigInt(0), pnlKnown = true;
-  for (const { time, notional, fee, feeToken, market, realizedPnl } of fills) {
+  for (const { time, notional, fee, feeToken, market, realizedPnl, fillCount = 1 } of fills) {
     if (time < WRAPPED_START || time >= WRAPPED_END || time > now) continue;
     const volume = txAtoms(notional);
     if (groups) {
@@ -167,7 +170,7 @@ export function tradingActivity(
     const day = Math.floor((time - WRAPPED_START) / dayMs);
     const total = totals.get(day) ?? { volume: BigInt(0), fills: 0 };
     total.volume += volume;
-    total.fills++;
+    total.fills += fillCount;
     totals.set(day, total);
     const token = wrappedToken(market);
     if (token) addVolume(markets, token, volume);

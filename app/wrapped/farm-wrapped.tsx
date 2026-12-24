@@ -47,7 +47,7 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <button type="button" onClick={() => dialog.current?.close()} aria-label="Close"><Icon name="close" /></button>
       <h2 id="wrapped-help">How it works</h2>
       <h3>Public addresses</h3>
-      <p>Arcus, TxFlow, RISEx and Hyperliquid use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
+      <p>Arcus, TxFlow, RISEx, Hyperliquid, Lighter and Lighter RH use EVM addresses. BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses. Enter each Pacifica subaccount separately.</p>
       <p>The server sends each public address to the selected services that support it. This page keeps results in memory and leaves addresses off every card. No signature is required.</p>
       <h3>Manual entry</h3>
       <p>For Extended, Omni by Variational, Nado and ONDO, enter your 2026 totals without a wallet. Manual entries stay in this tab. You can edit them after generating cards.</p>
@@ -60,6 +60,8 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <h3>Hyperliquid markets</h3>
       <p>The Hyperliquid card shows total volume and separate amounts for native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
       <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load.</p>
+      <h3>Lighter and Lighter RH</h3>
+      <p>Lighter covers Lighter Core. Lighter RH covers Lighter on Robinhood Chain. Select both to check the same address on each exchange. Each scan covers up to 25,000 perpetual orders across the main account and personal subaccounts. Cards with incomplete history show partial data.</p>
       <h3>Fees and favorite tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded.</p>
       <p>Breakdown shows up to three tokens ranked by USD volume across the selected wallets. The first is your favorite. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>
@@ -173,7 +175,8 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
       {wrappedProjects.map(id => {
         const chosen = selected.includes(id);
         return <button type="button" key={id} disabled={!!progress} aria-pressed={chosen}
-          title={id === "entropy" ? "Hyperliquid, Entropy IO and trade.xyz perpetuals" : undefined} onClick={() => {
+          title={id === "entropy" ? "Hyperliquid, Entropy IO and trade.xyz perpetuals"
+            : id === "lighter" ? "Lighter Core" : id === "lighter-rh" ? "Lighter on Robinhood Chain" : undefined} onClick={() => {
           setSelected(chosen ? selected.filter(key => key !== id) : [...selected, id]);
           setMessage("");
         }}>

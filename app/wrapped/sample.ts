@@ -14,6 +14,10 @@ const data = {
     volumes: { SOL: 37200, ETH: 31140, BTC: 15360, XRP: 2300 } },
   pacifica: { fills: 1238, days: 67, peak: 311, streak: 14, feesPaid: "56.37", realizedPnl: "538.21",
     volumes: { SOL: 83600, ETH: 64700, BTC: 33400, XRP: 6200 } },
+  lighter: { fills: 650, days: 53, peak: 201, streak: 10, feesPaid: "32.12", realizedPnl: undefined,
+    volumes: { ETH: 168000, BTC: 104500, LIT: 47500 } },
+  "lighter-rh": { fills: 270, days: 28, peak: 318, streak: 6, feesPaid: "27", realizedPnl: undefined,
+    volumes: { TSLA: 92000, NVDA: 51000, BTC: 37000 } },
 };
 
 const samples = wrappedProjects.map((project, index): WalletScan => {

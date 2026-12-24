@@ -24,12 +24,12 @@ const result = (wallet, project, days, extra = {}) => ({ wallet, scan: { project
 
 const fill = (market, notional, fee, feeToken = "USDC", time = WRAPPED_START) => ({ market, notional, fee, feeToken, time });
 
-test("Wrapped samples include manual projects while wallet scans default to the six public sources", () => {
-  assert.deepEqual(wrappedProjects, ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica"]);
+test("Wrapped samples include manual projects while wallet scans default to the eight public sources", () => {
+  assert.deepEqual(wrappedProjects, ["arcus", "txflow", "risex", "entropy", "bulk", "pacifica", "lighter", "lighter-rh"]);
   assert.deepEqual(manualProjects, ["extended", "variational", "nado", "ondo"]);
   assert.deepEqual(example.projects.map(row => row.id), [...wrappedProjects, ...manualProjects]);
   assert.ok(example.projects.every(row => row.manualPoints === undefined));
-  assert.equal(example.total.fills, 9080);
+  assert.equal(example.total.fills, 10000);
   const report = buildWrappedReport([
     result(evm, "arcus", [day(1, "100")], { feesPaid: "1" }),
     result(evm, "extended", [day(1, "500")], { feesPaid: "5" }),
@@ -208,16 +208,21 @@ test("the radar meets the fir and keeps evenly spaced logos clear of the total a
     assert.equal(base.length, n % 2 ? 2 : 1);
     assert.ok(Math.abs(base.reduce((sum, axis) => sum + axis.dx, 0)) < 1e-8);
     const distance = Math.hypot(axes[0].x - cx, axes[0].y - cy);
-    for (const [i, { x, y, labelY, span }] of axes.entries()) {
+    for (const [i, { x, y, labelX, labelY, span }] of axes.entries()) {
       assert.ok(Math.abs(Math.hypot(x - cx, y - cy) - distance) < 1e-8);
       const next = axes[(i + 1) % n];
       assert.ok(Math.abs(Math.hypot(x - next.x, y - next.y) - 2 * distance * Math.sin(Math.PI / n)) < 1e-8);
       assert.ok(distance - radius > 80);
-      assert.ok(x - span / 2 >= 76 && x + span / 2 <= 1004);
+      assert.ok(labelX - span / 2 >= 76 && labelX + span / 2 <= 1004);
       assert.ok(Math.abs(labelY - y) > 80);
       assert.ok(labelY >= 610 && labelY <= height - 350);
       if (Math.abs(next.labelY - labelY) < 48) {
-        assert.ok(Math.abs(x - next.x) >= (span + next.span) / 2 + 20);
+        assert.ok(Math.abs(labelX - next.labelX) >= (span + next.span) / 2 + 20);
+      }
+      for (const badge of axes) {
+        const dx = Math.max(0, Math.abs(labelX - badge.x) - span / 2);
+        const dy = Math.max(0, Math.abs(labelY - badge.y) - 20);
+        assert.ok(Math.hypot(dx, dy) >= 62, "amounts clear every badge");
       }
     }
   }
@@ -350,6 +355,122 @@ test("manual cards work alone, together and alongside scanned volumes without in
   assert.equal(combined.total.favoriteToken, "BTC");
   assert.equal(combined.total.fills, 1);
   assert.equal(combined.total.days, 1);
+});
+
+const lighterAccount = (index, account_type = 0) => ({ l1_address: evm, index, account_type });
+const lighterOrder = (id, extra = {}) => ({
+  account_index: 17, order_id: "9007199254740994", market_id: 1, market_kind: "perps", market_symbol: "BTC",
+  role: "maker", type: "trade", first_trade_id: id, last_trade_id: id, fill_count: 1,
+  first_timestamp: WRAPPED_START, last_timestamp: WRAPPED_START, usd_amount: "100.25",
+  fee: "0.003208", integrator_fee: "0.001", fee_asset_id: 3, ...extra,
+});
+
+test("Lighter and Robinhood Chain use separate public histories, subaccounts and card totals", async t => {
+  const calls = [];
+  const cutoff = WRAPPED_START + 86_400_000;
+  const first = lighterOrder("9007199254740992");
+  const second = lighterOrder("9007199254740993", { role: "taker", last_trade_id: "9007199254740996",
+    fill_count: 4, market_symbol: "ETH", usd_amount: "420.45", fee: "0.02", integrator_fee: "0" });
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const { origin, pathname, searchParams: p } = new URL(url);
+    const rh = origin === "https://api.rh.lighter.xyz";
+    calls.push([origin, pathname, p, init]);
+    if (pathname === "/api/v1/accountsByL1Address") {
+      if (rh) return Response.json({ code: 200, sub_accounts: [lighterAccount(17)] });
+      if (p.has("cursor")) return Response.json({ code: 200, sub_accounts: [
+        lighterAccount(17), lighterAccount(25, 1), lighterAccount(28, 2),
+      ] });
+      return Response.json({ code: 200, sub_accounts: [lighterAccount(17)], next_cursor: "accounts/+=" });
+    }
+    if (rh) return Response.json({ code: 200, trades: [lighterOrder("9007199254740992", {
+      market_symbol: "TSLA", usd_amount: "760", fee: "0.114", integrator_fee: "0",
+    })] });
+    if (p.get("account_index") === "25") return Response.json({ code: 200, trades: [
+      lighterOrder("77", { account_index: 25, fee: "-0.005", integrator_fee: "0",
+        first_timestamp: cutoff, last_timestamp: cutoff }),
+    ] });
+    if (p.has("cursor")) return Response.json({ code: 200, trades: [first, second] });
+    return Response.json({ code: 200, next_cursor: "orders/+=" , trades: [
+      first, lighterOrder("21", { market_kind: "spot" }), lighterOrder("22", { market_kind: "bo" }),
+      lighterOrder("23", { first_timestamp: WRAPPED_START - 1, last_timestamp: WRAPPED_START - 1 }),
+      lighterOrder("24", { first_timestamp: cutoff + 1, last_timestamp: cutoff + 1 }),
+    ] });
+  });
+  const read = id => readWrapped(id, evm, new AbortController().signal, cutoff);
+  const core = await read("lighter"), rh = await read("lighter-rh");
+  assert.deepEqual(calls.map(([origin, path, p]) => [origin, path, p.get("account_index"), p.get("cursor")]), [
+    ["https://mainnet.zklighter.elliot.ai", "/api/v1/accountsByL1Address", null, null],
+    ["https://mainnet.zklighter.elliot.ai", "/api/v1/accountsByL1Address", null, "accounts/+="],
+    ["https://mainnet.zklighter.elliot.ai", "/api/v1/aggregatedTrades", "17", null],
+    ["https://mainnet.zklighter.elliot.ai", "/api/v1/aggregatedTrades", "25", null],
+    ["https://mainnet.zklighter.elliot.ai", "/api/v1/aggregatedTrades", "17", "orders/+="],
+    ["https://api.rh.lighter.xyz", "/api/v1/accountsByL1Address", null, null],
+    ["https://api.rh.lighter.xyz", "/api/v1/aggregatedTrades", "17", null],
+  ]);
+  for (const [, path, p, init] of calls) {
+    assert.equal(init.cache, "no-store");
+    assert.deepEqual(init.headers, { Accept: "application/json" });
+    if (path.endsWith("accountsByL1Address")) assert.equal(p.get("l1_address"), evm);
+    else assert.deepEqual([...p.getAll("market_type"), p.get("start_timestamp"), p.get("end_timestamp")],
+      ["perp", String(WRAPPED_START), String(cutoff + 1)]);
+  }
+  assert.deepEqual(core.days, [day(0, "520.7", 5), day(1, "100.25")]);
+  assert.equal(core.feesPaid, "0.024208");
+  const records = [{ wallet: evm, scan: core }, { wallet: evm, scan: rh }];
+  assert.deepEqual(cardIds(buildWrappedReport([records[1]])), ["lighter-rh"]);
+  const report = buildWrappedReport(records);
+  assert.deepEqual(cardIds(report), ["all", "lighter", "lighter-rh"]);
+  assert.deepEqual(report.projects.map(row => row.favoriteToken), ["ETH", "TSLA"]);
+  assert.equal(report.total.volume, "1380.95");
+  assert.equal(report.total.feesPaid, "0.138208");
+  assert.equal(report.total.favoriteToken, "TSLA");
+  assert.equal(report.total.partial, false);
+  assert.equal(JSON.stringify(report).includes(evm), false);
+});
+
+test("Lighter expands orders crossing UTC boundaries and uses only the account's fee rates", async t => {
+  const order = lighterOrder("400", { first_timestamp: WRAPPED_START - 1, last_timestamp: WRAPPED_START + 86_400_000,
+    last_trade_id: "402", fill_count: 3, role: "taker" });
+  const trade = (id, timestamp, extra = {}) => ({
+    trade_id_str: id, timestamp, market_id: 1, market_kind: "perps", is_maker_ask: true,
+    bid_account_id: 17, bid_id_str: order.order_id, usd_amount: "85.51", maker_fee: 32, ...extra,
+  });
+  let query;
+  t.mock.method(globalThis, "fetch", async url => {
+    const { pathname, searchParams: p } = new URL(url);
+    if (pathname.endsWith("/accountsByL1Address")) return Response.json({ code: 200, sub_accounts: [lighterAccount(17)] });
+    if (pathname.endsWith("/aggregatedTrades")) return Response.json({ code: 200, trades: [order] });
+    query = p;
+    const first = trade("401", WRAPPED_START, { taker_fee: 280, integrator_taker_fee: 20 });
+    if (p.has("cursor")) return Response.json({ code: 200, trades: [first, trade("400", WRAPPED_START - 1)] });
+    return Response.json({ code: 200, trades: [trade("402", order.last_timestamp), first], next_cursor: "older" });
+  });
+  const scan = await readWrapped("lighter", evm, new AbortController().signal, WRAPPED_END);
+  assert.deepEqual([query.get("role"), query.get("order_index_str"), query.get("cursor")], ["taker", order.order_id, "older"]);
+  assert.deepEqual(scan.days, [day(1, "85.51"), day(0, "85.51")]);
+  assert.equal(scan.feesPaid, "0.025653");
+  assert.equal(scan.status, "complete");
+});
+
+test("Lighter distinguishes absent accounts, failed lookups, malformed orders and incomplete pagination", async t => {
+  let replies = [];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+  const read = () => readWrapped("lighter-rh", evm, new AbortController().signal, WRAPPED_END);
+  replies = [Response.json({ code: 21100 }, { status: 400 })];
+  const empty = await read();
+  assert.equal(empty.status, "complete");
+  assert.deepEqual(empty.days, []);
+  replies = [new Response(null, { status: 429 })];
+  assert.equal((await read()).status, "unavailable");
+  const lookup = { code: 200, sub_accounts: [lighterAccount(17)] };
+  const page = { code: 200, trades: [lighterOrder("1")], next_cursor: "same" };
+  for (const rest of [[page, page], [page, { code: 429 }],
+    [{ code: 200, trades: [lighterOrder("1"), lighterOrder("2", { usd_amount: "invalid" })] }]]) {
+    replies = [lookup, ...rest].map(data => Response.json(data));
+    const scan = await read();
+    assert.equal(scan.status, "partial");
+    assert.deepEqual(scan.days, [day(0, "100.25")]);
+  }
 });
 
 const pacificaFill = (history_id, extra = {}) => ({
@@ -564,8 +685,8 @@ test("the summary PNG shows all project logos and total volume, with optional de
   for (let count = 2; count <= example.projects.length; count++) {
     const group = { ...example, projects: example.projects.slice(0, count) };
     const cover = await draw(group, "all");
-    assert.ok(cover.includes("TOTAL TRADING VOLUME $2,450,000"));
-    assert.match(cover, /Total fees paid\s+\$717\.88/);
+    assert.ok(cover.includes("TOTAL TRADING VOLUME $2,950,000"));
+    assert.match(cover, /Total fees paid\s+\$777\.00/);
     assert.doesNotMatch(cover, /Favorite|points|Fills|AURA/i);
     assert.deepEqual(logos, [art, ...group.projects.map(row => symbol(row.id))]);
   }
@@ -703,10 +824,10 @@ test("the summary PNG shows all project logos and total volume, with optional de
     const cover = await draw(group, "all", false, "horizon");
     const projectMarks = group.projects.map(row => posterMark(row.id));
     assert.deepEqual(logos, [fir, ...projectMarks]);
-    assert.match(cover, /TOTAL TRADING VOLUME Manual data \$2,450,000/);
-    assert.match(cover, /TOTAL FEES PAID \$717\.88 FAVORITE TOKEN ETH/);
+    assert.match(cover, /TOTAL TRADING VOLUME Manual data \$2,950,000/);
+    assert.match(cover, /TOTAL FEES PAID \$777\.00 FAVORITE TOKEN ETH/);
     assert.doesNotMatch(cover, /points|Fills|AURA/i);
-    assert.doesNotMatch(cover, /Arcus|TxFlow|RISEx|Hyperliquid|BULK|Pacifica|Variational|Omni|Extended|Nado|ONDO/i);
+    assert.doesNotMatch(cover, /Arcus|TxFlow|RISEx|Hyperliquid|BULK|Pacifica|Lighter|Variational|Omni|Extended|Nado|ONDO/i);
     for (const row of group.projects) assert.ok(cover.includes(projectValue(row)));
     assert.equal(dots.filter(d => d.radius === 16).length, n < 3 ? 0 : n);
     function checkCover(height) {
@@ -733,7 +854,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     checkCover(2050);
     const details = await draw(group, "all", true, "horizon");
     assert.deepEqual(logos, projectMarks);
-    assert.ok(details.includes("$717.88") && details.includes("ETH"));
+    assert.ok(details.includes("$777.00") && details.includes("ETH"));
     assert.doesNotMatch(details, /points|AURA/i);
     assert.equal(await draw(group, "all", false, "horizon", true), cover);
     checkCover(1920);

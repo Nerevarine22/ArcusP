@@ -6,6 +6,7 @@ import { collectTxHistory, normalizeTxFill, txAtoms, txRecord, txUsd, type TxFil
 import { collectFills, verifyEmptyPointsWeeks, type WalletFill } from "./wallet-analytics";
 import { hyperliquidGroup, manualOnly, tradingActivity, WRAPPED_END, WRAPPED_START, type WrappedFill, type WrappedProject, type WrappedScan } from "./farm-wrapped";
 import { readExtended } from "./farm-wrapped-extended";
+import { readLighter } from "./farm-wrapped-lighter";
 import { readPacifica } from "./farm-wrapped-pacifica";
 
 // Read only executions and rewards, without account balances or research writes.
@@ -34,6 +35,7 @@ export async function readWrapped(
   if (to < from) return { project, status: "complete", days: [] };
   if (project === "extended") return readExtended(address, signal, to);
   if (project === "pacifica") return readPacifica(address, to, history);
+  if (project === "lighter" || project === "lighter-rh") return readLighter(project, address, to, signal);
 
   if (project === "arcus") {
     const subaccounts = Array.from({ length: 10 }, (_, index) => index);

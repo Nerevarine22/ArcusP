@@ -11,6 +11,8 @@ const themes: Record<CardId, [string, string, string, number]> = {
   entropy: ["#97fce4", "#169988", "#031919", 0.9],
   bulk: ["#ffb344", "#e45115", "#130a04", 0.38],
   pacifica: ["#68dff0", "#008fad", "#031419", 0.36],
+  lighter: ["#e0d6ff", "#7761dc", "#0d0c1b", 0.56],
+  "lighter-rh": ["#c3f53c", "#699916", "#0d1406", 0.24],
   extended: ["#4fffb5", "#009a68", "#020f0b", 0.19],
   variational: ["#68bcff", "#1659eb", "#030915", 0.61],
   nado: ["#ff807c", "#e83d58", "#1b0911", 0.42],

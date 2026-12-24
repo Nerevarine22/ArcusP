@@ -10,6 +10,8 @@ export const palette: Record<CardId, Palette> = {
   risex:       { base: "#021610", glow: "#045a39", accent: "#38f4a4" },
   bulk:        { base: "#1c110e", glow: "#773716", accent: "#ffb270" },
   pacifica:    { base: "#031326", glow: "#105182", accent: "#71dcff" },
+  lighter:     { base: "#0d0c1b", glow: "#554492", accent: "#e0d6ff" },
+  "lighter-rh": { base: "#0d1406", glow: "#445e10", accent: "#c3f53c" },
   extended:    { base: "#091b19", glow: "#165445", accent: "#99ffc4" },
   variational: { base: "#091329", glow: "#2c457f", accent: "#93adff" },
   nado:        { base: "#1b0911", glow: "#79213d", accent: "#ff807c" },
@@ -96,6 +98,8 @@ const bounds: Record<WrappedProject, Bounds> = {
   risex:       [48, 48, 4, 6, 40, 35.52],
   bulk:        [17, 17, 0.71, 0, 16, 16],
   pacifica:    [192, 192, 0, 0, 192, 192],
+  lighter:     [14, 26, 0, 0.502, 13.8, 24.996],
+  "lighter-rh": [32, 42, 0, 0, 32, 42],
   extended:    [64, 64, 6.615, 6.615, 50, 50],
   variational: [35, 24, 0, 0, 35, 24],
   nado:        [186, 188, 0, 0, 185.4, 188],
@@ -128,6 +132,7 @@ export function projectEmblem(ctx: CanvasRenderingContext2D, id: WrappedProject,
 // Wide and round marks can fill more of the disc without touching its rim.
 const badgeFill: Partial<Record<WrappedProject, number>> = {
   arcus: 0.62, txflow: 0.62, entropy: 0.76, variational: 0.76, pacifica: 0.7, ondo: 0.7, bulk: 0.7,
+  lighter: 0.71, "lighter-rh": 0.71,
 };
 
 export function projectBadge(ctx: CanvasRenderingContext2D, id: WrappedProject, symbol: HTMLImageElement,

@@ -54,7 +54,7 @@ function paintFir(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height:
   layer.width = 0;
 }
 
-type VolumeLabel = { x: number; labelY: number; span: number };
+type VolumeLabel = { labelX: number; labelY: number; span: number };
 
 export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageElement, height: number, tip: number,
   labels: VolumeLabel[] = []) {
@@ -65,10 +65,10 @@ export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageEl
   paintFir(ctx, tree, height, tip, accent, [cx - w * 0.498, tip - h * 0.028, w, h], art => {
     // Thin only the branches behind the amounts. The background and grid stay intact.
     art.globalCompositeOperation = "destination-out";
-    for (const { x, labelY, span } of labels) {
+    for (const { labelX, labelY, span } of labels) {
       if (labelY <= tip) continue;
       art.save();
-      art.translate(x, labelY);
+      art.translate(labelX, labelY);
       art.scale(1, 0.36);
       const mask = art.createRadialGradient(0, 0, 0, 0, 0, span * 0.8);
       mask.addColorStop(0.54, "#000e");
@@ -84,7 +84,7 @@ export function drawSummaryTree(ctx: CanvasRenderingContext2D, tree: HTMLImageEl
   ctx.fillStyle = accent;
   for (const [x, dy, size] of [[105, 231, 42], [947, 274, 34], [301, 310, 25],
     [729, 204, 32], [898, 424, 33], [341, 446, 42], [610, 377, 28]]) {
-    if (labels.some(label => Math.abs(label.labelY - tip - dy) < 50 && Math.abs(label.x - x) < label.span / 2 + 24)) continue;
+    if (labels.some(label => Math.abs(label.labelY - tip - dy) < 50 && Math.abs(label.labelX - x) < label.span / 2 + 24)) continue;
     sparkle(ctx, x, tip + dy, size, 0.92);
   }
   let seed = 2026;
@@ -118,7 +118,8 @@ export function drawTree(ctx: CanvasRenderingContext2D, id: WrappedProject, symb
   // Anchor every mark by its bottom edge to keep the gap above the fir constant.
   // Omni's wide base needs clearance from the stars on either side.
   const emblemHeight = id === "pacifica" ? 225 : id === "variational" ? 176 : 205;
-  const cx = 802;
+  // The Robinhood feather rests on the end of its shaft, near its left edge.
+  const cx = id === "lighter-rh" ? 875 : 802;
   const cy = top - 23 - emblemHeight / 2;
   fade(ctx, cx, cy, 248, accent, 0.135);
   projectEmblem(ctx, id, symbol, cx, cy, emblemHeight);

@@ -139,6 +139,10 @@
 .symbol[data-project=xyz] img { width: 74%; translate: 0 -4%; }
 .symbol[data-project=bulk] { background: #e6bd7b; }
 .symbol[data-project=pacifica] { background: #072c35; }
+.symbol[data-project=lighter] { background: #161322; }
+.symbol[data-project=lighter] img { width: 36%; }
+.symbol[data-project=lighter-rh] { background: #182306; }
+.symbol[data-project=lighter-rh] img { width: 51%; }
 .symbol[data-project=extended] { background: #072721; }
 .symbol[data-project=variational] { background: #102846; }
 .symbol[data-project=nado] { background: #111; }
@@ -363,7 +367,7 @@
   .pager > button, .pager > button:last-child { grid-row: 2; margin: 0; width: 40px; height: 40px; justify-self: center; }
   .pager > div { grid-column: 2; justify-self: center; justify-items: center; }
   .dots { margin-left: 0; }
-  .dots button { padding-inline: 5px; }
+  .dots button { padding-inline: clamp(3px, 4cqw - 8px, 5px); }
   .cardTools { grid-row: 3; justify-self: center; }
   .cardTools:only-child { grid-row: 2; }
 }
@@ -394,15 +398,13 @@
   .page dialog p { font-size: 14px; }
   .page dialog .tradingTitle { font-size: 21px; }
 }
+@container (max-width: 518px) {
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr) minmax(max-content, 1fr); row-gap: 14px; }
+  .choices button { gap: 5px; }
+}
 @container (max-width: 435px) {
   .choices button { font-size: 12px; }
   .choices .symbol { width: 39px; }
-}
-@media (max-width: 900px) {
-  @container (max-width: 398px) {
-    .choices { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(2, 1fr); row-gap: 14px; }
-    .choices button { gap: 5px; }
-  }
 }
 @media (min-width: 901px) {
   .main:has(.results) .deck {
@@ -413,14 +415,15 @@
   .results .manualEntry { margin-block: 16px; padding-top: 18px; }
   .list { gap: 3px; margin-bottom: 16px; }
   .list button { padding-block: 7px; }
-  @container (max-width: 409px) {
+  @container (max-width: 452px) {
     .dots { margin-left: -3px; }
     .dots button { padding-inline: 3px; }
     .pager span { font-size: 13px; }
     .cardTools button { padding: 0 8px; gap: 5px; font-size: 13px; height: 36px; }
     .cardTools button:last-child { width: 36px; }
   }
-  @container (max-width: 355px) {
+  @container (max-width: 373px) {
+    .dots button { padding-inline: 2px; }
     .pager > button { width: 36px; height: 36px; }
     .cardTools button[aria-pressed] svg { display: none; }
     .cardTools { gap: 5px; }

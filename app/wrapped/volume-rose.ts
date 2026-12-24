@@ -18,10 +18,15 @@ export function volumeAxes(items: ProjectStats[]) {
 // Keep the emblems on a circle. Only the value markers scale with trading volume.
 export function roseLayout(items: ProjectStats[], height = cardHeight) {
   const axes = volumeAxes(items);
-  const orbit = 321;
+  const dense = axes.length > 8;
+  const orbit = dense ? 337 : 321;
   const radius = orbit - 96;
-  // At seven or more projects, even adjacent amounts on the same line need a gap.
-  const labelWidth = axes.length > 6 ? 2 * orbit * Math.sin(Math.PI / axes.length) - 24 : 305;
+  // Spread amounts horizontally on dense charts so they clear the next badge.
+  // Leave a gap between adjacent labels near the top and bottom of the circle.
+  const labelRadius = dense ? 379 : orbit;
+  const offset = dense ? 86 : 93;
+  const labelWidth = dense ? labelRadius * Math.sin(2 * Math.PI / axes.length) - 24
+    : axes.length > 6 ? 2 * orbit * Math.sin(Math.PI / axes.length) - 24 : 305;
   const cx = cardWidth / 2, cy = 1110 * height / cardHeight;
   // A vertex meets the tree for an even number of axes, an edge for an odd number.
   const bottom = Math.max(...axes.map(axis => axis.dy));
@@ -29,8 +34,9 @@ export function roseLayout(items: ProjectStats[], height = cardHeight) {
     cx, cy, radius, tip: cy + radius * bottom,
     axes: axes.map(axis => {
       const x = cx + axis.dx * orbit, y = cy + axis.dy * orbit;
-      const span = Math.min(labelWidth, 2 * (Math.min(x, cardWidth - x) - left));
-      return { ...axis, x, y, span, labelY: y + (axis.dy < -0.01 ? -93 : 93) };
+      const labelX = cx + axis.dx * labelRadius;
+      const span = Math.min(labelWidth, 2 * (Math.min(labelX, cardWidth - labelX) - left));
+      return { ...axis, x, y, span, labelX, labelY: y + (axis.dy < -0.01 ? -offset : offset) };
     }),
   };
 }
@@ -116,7 +122,7 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
   ctx.stroke();
   ctx.restore();
 
-  axes.forEach(({ id, dx, dy, ratio, value, x, y, labelY, span }, i) => {
+  axes.forEach(({ id, dx, dy, ratio, value, x, y, labelX, labelY, span }, i) => {
     const color = logoColors[id];
     if (ratio !== null) {
       const vx = cx + dx * radius * ratio, vy = cy + dy * radius * ratio;
@@ -124,6 +130,6 @@ export function drawVolumeRose(ctx: CanvasRenderingContext2D, items: ProjectStat
       dot(ctx, vx, vy, 16, color);
     }
     logo(i, x, y, 110, true);
-    text(value, x, labelY, 46, span, color, "center");
+    text(value, labelX, labelY, 46, span, color, "center");
   });
 }

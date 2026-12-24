@@ -7,7 +7,8 @@ chooser or run `npm run dev` and visit [the local page](http://127.0.0.1:3000/wr
 The carousel shows labeled samples until cards are generated.
 
 Paste public addresses separated by whitespace, commas or semicolons. EVM addresses
-are checked on selected projects among Arcus, TxFlow, RISEx and Hyperliquid.
+are checked on selected projects among Arcus, TxFlow, RISEx, Hyperliquid,
+Lighter and Lighter RH.
 BULK uses Solana addresses. Pacifica accepts both EVM and Solana addresses.
 Repeated EVM addresses count once regardless of case.
 Solana addresses are case-sensitive. Each project receives only compatible addresses
@@ -28,6 +29,21 @@ returns fills by account. Wrapped reads up to 50 pages of 1,000 records per
 address and counts perpetual trades only. Incomplete scans are flagged.
 [Listing subaccounts](https://docs.pacifica.fi/api-documentation/api/rest-api/subaccounts/list-subaccounts)
 requires a signature.
+
+**Lighter** covers Lighter Core. **Lighter RH** covers the [separate exchange on
+Robinhood Chain](https://docs.robinhood.com/chain/lighter-domains/). Each uses
+its own [account lookup](https://docs.lighter.xyz/api/account/accountsbyl1address)
+for the same EVM address. Wrapped includes the main account and personal
+subaccounts, excluding managed pools, spot and binary options.
+
+For each address on each exchange, Wrapped reads up to 25 pages of 1,000
+[perpetual orders](https://docs.lighter.xyz/developers/integration-guides/aggregated-trades).
+It uses each group's executed USD amount, fill count and positive trading and
+integrator fees. For orders spanning UTC dates it checks [individual
+fills](https://docs.lighter.xyz/api/orders/trades) to assign each execution
+to its day and apply the account's maker or taker rate. These additional
+lookups share a budget of 15 pages of 100 fills. If history is incomplete,
+the card is marked as partial. An address with no account adds no card.
 
 Trading cards count fills from 1 January 2026 UTC through the scan time or the end of
 2026, whichever comes first. Volume sums executed size times price. Each UTC date
@@ -97,7 +113,10 @@ PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks, Manrope
 and DM Mono from `public/wrapped/kit/`. Both font licenses are under `fonts/`
 there. RISEx, BULK, Pacifica, Variational and Extended use the site's existing
 marks. Nado uses the [app symbol](https://app.nado.xyz/icon.svg).
-ONDO uses the white symbol from [Ondo Finance](https://ondo.finance/). Each logo is
+ONDO uses the white symbol from [Ondo Finance](https://ondo.finance/).
+Lighter uses the [Lighter mark](https://lighter.xyz/media/logo-mark.svg).
+Lighter RH uses the [Robinhood feather](https://cdn.robinhood.com/assets/generated_assets/hoodchain_docsite/feather-dark.svg).
+Each logo is
 centered on the tree using its visible bounds. Statistics come from the
 selected report. The kit's demo values and editor are not part of the app.
 

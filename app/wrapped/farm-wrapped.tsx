@@ -73,7 +73,7 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <p>In Breakdown the highlighted percentage shows the leading token's share of volume. On Hyperliquid, a larger market group can take its place. Partial cards use only the records loaded.</p>
       <h3>Downloads</h3>
       <p>Download PNG saves the current card. For multiple projects, you can download all cards in a ZIP.</p>
-      <p>Choose 4:3 for landscape cards (1920 × 1440). Select it again to return to portrait (1080 × 2050).</p>
+      <p>Cards start in 4:3 landscape (1920 × 1440). Select Portrait for vertical cards (1080 × 2050). Select it again to return to 4:3.</p>
       <p>Choose a color below the summary card to change its background, chart and tree. Individual cards keep their exchange colors.</p>
       <p>Breakdown adds detailed statistics and full dollar amounts for volumes of $1 million or more. These settings apply to the preview and downloads.</p>
     </dialog>
@@ -435,9 +435,9 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
       <div className={styles.cardTools} role="group" aria-label="Card preview controls">
         {canToggle && <button type="button" aria-pressed={view.breakdown} title="Show detailed statistics in the preview and downloads"
           onClick={() => setView({ ...view, breakdown: !view.breakdown })}><Icon name="grid" size={16} />Breakdown</button>}
-        <button type="button" aria-label="4:3 landscape cards" aria-pressed={landscape}
+        <button type="button" aria-label="Portrait cards" aria-pressed={!landscape}
           title={landscape ? "Use portrait for all cards (1080 × 2050)" : "Use 4:3 for all cards (1920 × 1440)"}
-          onClick={() => setView({ ...view, landscape: !landscape })}>4:3</button>
+          onClick={() => setView({ ...view, landscape: !landscape })}>Portrait</button>
         <button type="button" aria-label="Enlarge card" title="Enlarge card" disabled={!image}
           onClick={() => preview.current?.showModal()}><Icon name="expand" size={18} /></button>
       </div>

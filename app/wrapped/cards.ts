@@ -20,8 +20,8 @@ const cardFormats = {
   landscape: { width: 1920, height: 1440, suffix: "-4x3" },
 } as const;
 
-export function cardFormat(view: CardView) {
-  return view.style === "horizon" && view.landscape ? cardFormats.landscape : cardFormats.portrait;
+export function cardFormat({ style, landscape = true }: CardView) {
+  return style === "horizon" && landscape ? cardFormats.landscape : cardFormats.portrait;
 }
 
 export type { SymbolId } from "./card-format";

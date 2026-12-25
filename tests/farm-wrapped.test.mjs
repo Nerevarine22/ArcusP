@@ -10,7 +10,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { WRAPPED_START, WRAPPED_END, editedVolume, parseWallets, parseWrappedPnl, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, manualProjects, supportedWrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
-const { cardFilename, cardIds, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
+const { cardFilename, cardFormat, cardIds, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
 const { example } = await import("../app/wrapped/sample.ts");
 const { feeLabel, posterVolume, tokenRows, volumeHighlight } = await import("../app/wrapped/card-format.ts");
 const { volumeAxes, roseLayout } = await import("../app/wrapped/volume-rose.ts");
@@ -1238,16 +1238,25 @@ test("the summary PNG shows all project logos and total volume, with optional de
   }
 });
 
+test("Wrapped cards default to 4:3 and the portrait toggle applies to both views", () => {
+  for (const breakdown of [false, true]) {
+    const view = { style: "horizon", breakdown };
+    assert.deepEqual(cardFormat(view), { width: 1920, height: 1440, suffix: "-4x3" });
+    assert.deepEqual(cardFormat({ ...view, landscape: false }), { width: 1080, height: 2050, suffix: "" });
+    assert.equal(cardFormat({ ...view, landscape: true }), cardFormat(view));
+  }
+});
+
 test("sample and report downloads have distinct filenames for the summary and every project", () => {
   const ids = ["all", ...supportedWrappedProjects];
   const filenames = new Set();
   for (const id of ids) {
     const name = id === "entropy" ? "hyperliquid" : id;
-    assert.equal(cardFilename(id, WRAPPED_END), `perp-wrapped-2026-${name}.png`);
-    assert.equal(cardFilename(id, null), `perp-wrapped-2026-sample-${name}.png`);
-    const wide = { style: "horizon", breakdown: false, landscape: true };
-    assert.equal(cardFilename(id, WRAPPED_END, wide), `perp-wrapped-2026-${name}-4x3.png`);
-    assert.equal(cardFilename(id, null, wide), `perp-wrapped-2026-sample-${name}-4x3.png`);
+    assert.equal(cardFilename(id, WRAPPED_END), `perp-wrapped-2026-${name}-4x3.png`);
+    assert.equal(cardFilename(id, null), `perp-wrapped-2026-sample-${name}-4x3.png`);
+    const portrait = { style: "horizon", breakdown: false, landscape: false };
+    assert.equal(cardFilename(id, WRAPPED_END, portrait), `perp-wrapped-2026-${name}.png`);
+    assert.equal(cardFilename(id, null, portrait), `perp-wrapped-2026-sample-${name}.png`);
     filenames.add(cardFilename(id, WRAPPED_END));
     filenames.add(cardFilename(id, null));
   }

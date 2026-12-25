@@ -123,8 +123,9 @@ Select **Breakdown** to see full dollar figures, top tokens and trading activity
 This changes both the preview and the PNG and ZIP downloads.
 Reports without volume show the breakdown automatically.
 Use **Download PNG** below the card or in the enlarged preview to save the
-current image. The default is 1080 × 2050. Select **4:3** for 1920 × 1440
-landscape cards. This setting also applies to copied images and every card in the
+current image. Cards default to 4:3 landscape (1920 × 1440). Select **Portrait**
+for vertical cards (1080 × 2050) and select it again to return to 4:3.
+This setting also applies to copied images and every card in the
 ZIP. Landscape filenames end in `-4x3.png`. Generated reports have **Copy image** and
 **Download all cards (.zip)** for the full set.
 Cards and filenames omit wallet addresses. The renderer uses the supplied

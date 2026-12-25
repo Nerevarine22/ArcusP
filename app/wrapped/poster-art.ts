@@ -37,9 +37,22 @@ export function contentCenterY(height: number) {
 export type SummaryTheme = Palette & {
   stops: readonly [string, string, string];
   lights: readonly [string, string, string];
+  print?: { ink: string; muted: string; light: boolean };
 };
 
+function printTheme(base: string, accent: string, foreground: string, muted: string, light = false): SummaryTheme {
+  return {
+    base, accent, glow: accent, stops: [accent, accent, accent], lights: [accent, accent, accent],
+    print: { ink: foreground, muted, light },
+  };
+}
+
 export const summaryThemes = {
+  Gold: printTheme("#191715", "#f5ce84", "#fcf7ed", "#d5c7b1"),
+  "Graphite Mint": printTheme("#151a19", "#90e9bf", "#f4faf7", "#bfd2c9"),
+  "Arctic Blue": printTheme("#0c1929", "#89d7ff", "#f5faff", "#c0d2e4"),
+  Lilac: printTheme("#1c1826", "#c8a8fa", "#faf6ff", "#dbcee9"),
+  "Paper Cobalt": printTheme("#f1f1ef", "#344fa4", "#112031", "#435061", true),
   Aurora: { ...palette.all, stops: ["#72f5d9", "#88d6ff", "#c9a6ff"], lights: ["#00deb9", "#166dff", "#944bff"] },
   Sunset: { base: "#1c0d18", glow: "#833749", accent: "#ffbd91",
     stops: ["#ffdc8a", "#ff9c79", "#ff94c4"], lights: ["#ff961d", "#ff5234", "#fa287d"] },
@@ -49,7 +62,7 @@ export const summaryThemes = {
     stops: ["#b4baff", "#dd9bff", "#ff9ae6"], lights: ["#635bff", "#b136ff", "#ff33a2"] },
 } as const satisfies Record<string, SummaryTheme>;
 export type SummaryColor = keyof typeof summaryThemes;
-export const defaultSummaryColor: SummaryColor = "Aurora";
+export const defaultSummaryColor: SummaryColor = "Gold";
 
 export function summaryGradient(ctx: CanvasRenderingContext2D, theme: SummaryTheme, from: number, to: number, alpha = "") {
   const gradient = ctx.createLinearGradient(from, 0, to, 0);
@@ -120,35 +133,43 @@ function summaryLights(ctx: CanvasRenderingContext2D, canvasWidth: number, heigh
 
 export function drawBackdrop(ctx: CanvasRenderingContext2D, theme: Palette | SummaryTheme, canvasWidth: number, height: number) {
   const { base, glow, accent } = theme;
+  const print = "print" in theme && theme.print;
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, canvasWidth, height);
-  if ("stops" in theme) summaryLights(ctx, canvasWidth, height, theme);
-  else {
+  if ("stops" in theme) {
+    if (!print) summaryLights(ctx, canvasWidth, height, theme);
+  } else {
     fade(ctx, canvasWidth - 250, height * 0.73, canvasWidth > height ? 1100 : 830, glow, 0.51);
     fade(ctx, 80, 20, 710, glow, 0.19);
   }
 
   ctx.save();
-  ctx.translate(104, 109);
+  ctx.translate(print ? 114 : 104, print ? 115 : 109);
   ctx.strokeStyle = "stops" in theme ? theme.stops[0] : accent;
   ctx.lineCap = "square";
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = print ? 2.7 : 4.5;
+  if (print) dot(ctx, 0, 0, 12, accent);
   for (let i = 0; i < 6; i++) {
     ctx.rotate(Math.PI / 3);
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, -29);
-    ctx.moveTo(-8, -22);
-    ctx.lineTo(0, -14);
-    ctx.lineTo(8, -22);
+    ctx.lineTo(0, print ? -26 : -29);
+    if (!print) {
+      ctx.moveTo(-8, -22);
+      ctx.lineTo(0, -14);
+      ctx.lineTo(8, -22);
+    }
     ctx.stroke();
   }
   ctx.restore();
 
   ctx.fillStyle = "stops" in theme ? theme.stops[2] : accent;
+  const pitch = print ? 8.7 : 7.3;
+  const block = print ? 7 : 6;
   year.forEach((digit, index) => digit.forEach((bits, row) => {
     for (let col = 0; col < 5; col++) {
-      if (bits & (16 >> col)) ctx.fillRect(canvasWidth - left - 167 + index * 44 + col * 7.3, 85 + row * 7.3, 6, 6);
+      if (bits & (16 >> col)) ctx.fillRect(canvasWidth - (print ? 90 : left) - (22 - index * 6 - col) * pitch - block,
+        (print ? 83 : 85) + row * pitch, block, block);
     }
   }));
 }
@@ -209,18 +230,19 @@ const badgeFill: Partial<Record<SymbolId, number>> = {
 };
 
 export function projectBadge(ctx: CanvasRenderingContext2D, id: SymbolId, symbol: HTMLImageElement,
-  cx: number, cy: number, diameter: number, outlined: boolean) {
+  cx: number, cy: number, diameter: number, outlined: boolean, solid = false) {
+  const rim = outlined && !solid;
   const [, , , , markW, markH] = bounds[id];
-  const size = Math.round(diameter) + (outlined ? 4 : 0);
+  const size = Math.round(diameter) + (rim ? 4 : 0);
   const frame = size * 4;
   const scale = diameter * 4 * (badgeFill[id] ?? 0.65) / Math.max(markW, markH);
   const color = id === "arcus" ? "#1e3b25" : id === "bulk" ? "#1b1a14" : palette[id].accent;
-  const base = id === "arcus" ? "#f3e6bc" : id === "bulk" ? "#f2bc70" : outlined ? palette[id].base : "#ffffff20";
+  const base = id === "arcus" ? "#f3e6bc" : id === "bulk" ? "#f2bc70" : outlined || solid ? palette[id].base : "#ffffff20";
   const { icon, mask } = markLayer(id, symbol, scale, color, frame);
   const center = frame / 2;
   mask.globalCompositeOperation = "destination-over";
-  dot(mask, center, center, center - (outlined ? 8 : 0), base);
-  if (outlined) dot(mask, center, center, center, palette[id].accent + "ae");
+  dot(mask, center, center, center - (rim ? 8 : 0), base);
+  if (rim) dot(mask, center, center, center, palette[id].accent + "ae");
 
   // Halve twice so even a bilinear canvas samples all sixteen subpixels of
   // both the symbol and its rim. Only the badge needs the larger bitmap.

@@ -14,7 +14,9 @@ const { cardFilename, cardFormat, cardIds, marketRows, png, pnlLabel, pointLabel
 const { example } = await import("../app/wrapped/sample.ts");
 const { feeLabel, posterVolume, tokenRows, volumeHighlight } = await import("../app/wrapped/card-format.ts");
 const { volumeAxes, roseLayout } = await import("../app/wrapped/volume-rose.ts");
-const { summaryThemes, palette } = await import("../app/wrapped/poster-art.ts");
+const { summaryThemes, palette, defaultSummaryColor } = await import("../app/wrapped/poster-art.ts");
+const { marketSky, motionSize, frameCount, loopMs } = await import("../app/wrapped/market-sky.ts");
+const { gif } = await import("../app/wrapped/gif.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
 const { collectTxHistory } = await import("../lib/txflow-wallet.ts");
 const { scanWallets } = await import("../app/wrapped/scan.ts");
@@ -298,6 +300,74 @@ test("the radar replaces the Hyperliquid total with three adjacent markets on th
 test("poster amounts use two decimals for millions and keep small amounts readable", () => {
   assert.deepEqual(["0", "0.002", "85000", "1000000", "1579970", "2540000000"].map(posterVolume),
     ["$0", "<$0.01", "$85,000", "$1.00M", "$1.58M", "$2.54B"]);
+});
+
+test("the five flat palettes fit every market count between the volume badge and the footer", () => {
+  assert.equal(defaultSummaryColor, "Gold");
+  assert.deepEqual(Object.keys(summaryThemes).filter(name => summaryThemes[name].print),
+    ["Gold", "Graphite Mint", "Arctic Blue", "Lilac", "Paper Cobalt"]);
+  for (const height of [1440, 2050]) for (let n = 3; n <= 14; n++) {
+    for (let leader = 0; leader < n; leader++) {
+      const items = Array.from({ length: n }, (_, i) => ({ ...example.projects[0], volume: i === leader ? "100" : "10" }));
+      const { axes, diameter, radius, size, labelWidth } = roseLayout(items, height, true);
+      assert.ok(axes[leader].leading);
+      assert.ok(radius >= 320);
+      if (n === 6) assert.ok(diameter >= 110 && size >= 42);
+      for (const { x, labelY } of axes) {
+        assert.ok(labelY - 22 > (height === 1440 ? 195 : 625));
+        assert.ok(labelY + 22 < (height === 1440 ? 1306 : 1700));
+        assert.ok(x - labelWidth / 2 >= 28 && x + labelWidth / 2 <= 1052);
+        for (const axis of axes) {
+          const dx = Math.max(0, Math.abs(axis.x - x) - labelWidth / 2);
+          const dy = Math.max(0, Math.abs(axis.y - labelY) - Math.ceil(size * 0.46));
+          assert.ok(Math.hypot(dx, dy) > diameter / 2 + 8);
+        }
+      }
+    }
+  }
+});
+
+test("the looping sky has deterministic frame positions in landscape and portrait", () => {
+  assert.equal(frameCount, 80);
+  assert.equal(loopMs, 4800);
+  for (const [w, h, width, height] of [[1920,1440,1280,960], [1080,2050,720,1367]]) {
+    assert.deepEqual(motionSize(w, h), { width, height });
+    const sky = marketSky({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+    const positions = phase => {
+      const points = [];
+      sky.paint({
+        save() {}, restore() {}, rotate() {}, beginPath() {}, lineTo() {}, fillRect() {}, fill() {},
+        translate(x, y) { points.push([Math.round(x), Math.round(y)]); },
+      }, phase);
+      return points;
+    };
+    assert.ok(positions(0).length > 30);
+    assert.deepEqual(positions(0), positions(1));
+    assert.notDeepEqual(positions(0), positions(0.5));
+  }
+});
+
+test("GIF export returns the worker animation and releases a cancelled export", async t => {
+  let terminated = 0, ready = true;
+  const file = new Blob(["GIF89a"], { type: "image/gif" });
+  globalThis.OffscreenCanvas = class {};
+  globalThis.Worker = class {
+    postMessage() {
+      this.onmessage({ data: 25 });
+      if (ready) this.onmessage({ data: file });
+    }
+    terminate() { terminated++; }
+  };
+  t.after(() => { delete globalThis.Worker; delete globalThis.OffscreenCanvas; });
+  const progress = [];
+  assert.equal(await gif({}, p => progress.push(p)), file);
+  assert.deepEqual(progress, [25]);
+  ready = false;
+  const controller = new AbortController();
+  const pending = gif({}, () => {}, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(terminated, 2);
 });
 
 test("the wide radar keeps compact amounts clear of every badge, total and footer", () => {
@@ -806,6 +876,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const dots = [];
   const textPositions = new Map();
   const strokes = [];
+  const underlines = [];
   const widths = [];
   let start;
   const fir = "/wrapped/kit/assets/fir.webp";
@@ -831,12 +902,15 @@ test("the summary PNG shows all project logos and total volume, with optional de
       if (w === h && w < 6) stars.push([x, y, w]);
       if (w === 776 && h === 1.8) pairRule = y;
     },
-    rect() {}, ellipse() {}, roundRect() {}, translate() {}, scale() {}, rotate() {},
+    rect() {}, ellipse() {}, roundRect() {}, translate() {}, scale() {}, rotate() {}, strokeText() {},
     moveTo(x, y) { start = [x, y]; },
     lineTo(x, y) { if (start) strokes.push([...start, x, y]); start = [x, y]; },
     bezierCurveTo() {}, closePath() {}, stroke() { widths.push(this.lineWidth); }, fill() {},
     createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
+    createLinearGradient(x1, y1, x2, y2) {
+      if (x1 === 76 && x2 > x1 && y1 > 0 && y1 === y2) underlines.push({ y: y1, width: x2 - x1 });
+      return { addColorStop() {} };
+    },
     measureText(text) { return { width: text.length * 20 }; },
     fillText(text, x, y) {
       textPositions.set(text, { x, y, font: this.font, spacing: this.letterSpacing, align: this.textAlign });
@@ -855,13 +929,14 @@ test("the summary PNG shows all project logos and total volume, with optional de
   };
   globalThis.document = { fonts: { async load() {} }, createElement: () => ({ getContext: () => ctx }) };
   t.after(() => { delete globalThis.Image; delete globalThis.document; });
-  async function draw(report, id, breakdown = false, style = "studio", landscape = false, summaryColor) {
+  async function draw(report, id, breakdown = false, style = "studio", landscape = false, summaryColor = "Aurora") {
     firBounds = undefined;
     labels.length = 0;
     logos.length = 0;
     dots.length = 0;
     textPositions.clear();
     strokes.length = 0;
+    underlines.length = 0;
     widths.length = 0;
     start = null;
     overlays.length = 0;
@@ -873,7 +948,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     const wide = landscape && style === "horizon";
     assert.deepEqual([card.width, card.height], wide ? [1920, 1440] : [1080, 2050]);
     if (wide && firBounds) assert.equal(firBounds.width / firBounds.height, 2 / 3);
-    assert.doesNotMatch(labels.join(" "), /active wallets?|Perp tools|Sample data|Favorite|Fav\.|Manual data|Jan 1, 2027|PnL|profit|loss|daily volume|calendar|Jan Feb/i);
+    assert.doesNotMatch(labels.join(" "), /active wallets?|Perp tools|Sample data|Favorite|Fav\.|Manual data|\bPartial\b|Jan 1, 2027|PnL|profit|loss|daily volume|calendar|Jan Feb/i);
     if (style === "horizon") {
       assert.ok(dots.length < 100, "no daily grid");
       assert.equal(labels[0], "PERP Wrapped");
@@ -894,17 +969,18 @@ test("the summary PNG shows all project logos and total volume, with optional de
       result(evm, "txflow", [day(0, "10")]),
     ], {}, wrappedProjects, {}, {}, { arcus: "200", entropy: "40" });
     const changed = buildWrappedReport(partialScans, {}, wrappedProjects, {}, {}, { arcus: "25" });
-    for (const detail of [false, true]) {
-      for (const id of ["all", "arcus"]) {
-        const card = await draw(changed, id, detail, "horizon");
-        assert.doesNotMatch(card, /partial data/i);
-      }
-      assert.match(await draw(changed, "risex", detail, "horizon"), /partial data/i);
-    }
     assert.ok(changed.total.partial && changed.projects[0].partial, "scan warnings survive local edits");
-    assert.match(await draw(buildWrappedReport(partialScans), "all", false, "horizon"), /partial data/i);
+    await draw(changed, "arcus", false, "horizon");
     process.env.NODE_ENV = "production";
-    assert.match(await draw(changed, "arcus", false, "horizon"), /partial data/i);
+    const incomplete = buildWrappedReport(partialScans);
+    assert.ok(incomplete.total.partial && incomplete.projects.every(row => row.partial));
+    for (const id of ["all", "arcus"]) for (const detail of [false, true]) {
+      await draw(incomplete, id, detail, "studio");
+      for (const landscape of [false, true]) {
+        await draw(incomplete, id, detail, "horizon", landscape);
+        await draw(incomplete, id, detail, "horizon", landscape, "Gold");
+      }
+    }
   } finally {
     if (env === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = env;
@@ -974,6 +1050,8 @@ test("the summary PNG shows all project logos and total volume, with optional de
     assert.match(card, /\$123.*Fees paid.*\$4\.50.*Most traded.*SOL.*Active days/);
   }
   const onlyPoints = buildWrappedReport([], { bulk: 500, entropy: 75, pacifica: 90 });
+  await draw(onlyPoints, "bulk", false, "horizon", true);
+  assert.equal(underlines.length, 0);
   assert.match(await draw(onlyPoints, "all"), /75 Entropy points.*500 AURA/);
   assert.doesNotMatch(await draw(onlyPoints, "all"), /\$0|TRADING VOLUME/);
   const treeColors = new Set();
@@ -1013,6 +1091,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
       assert.match(textPositions.get(label).font, /600 39px "Wrapped Space Grotesk"/);
     }
     const digits = textPositions.get(posterVolume(row.volume).slice(1));
+    assert.equal(underlines.length, 0, "portrait cards have no volume underline");
     assert.match(digits.font, /700 235px "Wrapped Manrope"/);
     assert.equal(digits.y, 710);
     assert.equal(digits.spacing, "-9.4px");
@@ -1036,6 +1115,9 @@ test("the summary PNG shows all project logos and total volume, with optional de
     await draw(example, row.id, false, "horizon");
     assert.deepEqual(stars, firstDraw);
     assert.equal(await draw(example, row.id, false, "horizon", true), poster);
+    assert.equal(underlines.length, 1);
+    const baseline = textPositions.get(posterVolume(row.volume).slice(1)).y;
+    assert.ok(underlines[0].y > baseline && underlines[0].y < (row.id === "entropy" ? 794 : 965));
     assert.ok(firBounds && overlays[1][0] > 1004 && overlays[1][1] < 600, "landscape logo sits above the fir in the right column");
     assert.ok(textPositions.get("FEES PAID").y === textPositions.get("MOST TRADED").y);
     assert.ok(poster.includes("TRADING VOLUME " + posterVolume(row.volume)));
@@ -1069,6 +1151,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     assert.doesNotMatch(print, /0x[a-f0-9]{40}|traders|rank|scan to open/i);
     const widePrint = await draw(example, row.id, true, "horizon", true);
     assert.equal(widePrint, print);
+    assert.equal(underlines.length, 1);
   }
   assert.equal(treeColors.size, supportedWrappedProjects.length);
   // Changing the length scales the two glyph runs independently of the radar.
@@ -1077,6 +1160,14 @@ test("the summary PNG shows all project logos and total volume, with optional de
     return { width: value.length * size * 0.58, actualBoundingBoxAscent: size * 0.75,
       actualBoundingBoxDescent: size * (value.includes(",") ? 0.17 : 0.05) };
   });
+  const lengths = [];
+  for (const volume of ["0.001", "1000", "23014661"]) {
+    await draw({ ...single, projects: [{ ...single.projects[0], volume }] }, "arcus", false, "horizon", true);
+    assert.equal(underlines.length, 1);
+    if (volume === "1000") assert.ok(underlines[0].y > 838 + 235 * 0.17, "allow for comma tails");
+    lengths.push(underlines[0].width);
+  }
+  assert.ok(lengths[2] > lengths[1], "underline adapts to the width of the amount");
   for (const volume of ["250", "119417", "23014661", "123456789"]) {
     await draw({ ...example, total: { ...example.total, volume } }, "all", false, "horizon", true);
     const titleY = textPositions.get("TOTAL TRADING VOLUME").y;
@@ -1093,14 +1184,35 @@ test("the summary PNG shows all project logos and total volume, with optional de
   }
   measure.mock.restore();
   const large = { ...example, total: { ...example.total, volume: "16014661" } };
+  const tied = { ...example, projects: example.projects.map(row =>
+    ["extended", "variational"].includes(row.id) ? { ...row, volume: "5000000" } : row) };
   for (const landscape of [false, true]) {
+    const chart = roseLayout(tied.projects, landscape ? 1440 : 2050, true);
+    assert.deepEqual(chart.axes.filter(axis => axis.leading).map(axis => axis.id), ["extended", "variational"]);
     for (const [name, colors] of Object.entries(summaryThemes)) {
+      const tiedPoster = await draw(tied, "all", false, "horizon", landscape, name);
+      assert.doesNotMatch(tiedPoster, /Extended|Variational| · /);
+      assert.equal(labels.filter(label => label === "$5M").length, 2);
       const poster = await draw(large, "all", false, "horizon", landscape, name);
+      assert.equal(underlines.length, 0, "the main card keeps its original volume treatment");
       assert.ok(poster.includes("$16.01M"));
       assert.ok(!poster.includes("$16,014,661"));
-      assert.match(textPositions.get("16.01M").font, landscape ? /242px/ : /262px/);
-      assert.equal(dollarTint, colors.stops[0]);
+      if (colors.print) {
+        assert.equal(firBounds, undefined);
+        assert.equal(dollarTint, (colors.print.light ? "#ffffff" : colors.base) + "b0");
+        assert.match(poster, /FEES PAID \$777\.00 MOST TRADED ETH/);
+        assert.ok(poster.includes("$482.3K"));
+        assert.doesNotMatch(poster, /Arcus| · /);
+        assert.match(poster, /perp-tool\.vercel\.app\/wrapped/);
+        assert.match(textPositions.get("TOTAL TRADING VOLUME").font, /Wrapped Mono/);
+        assert.ok(textPositions.get("16.01M").y > textPositions.get("TOTAL TRADING VOLUME").y);
+        assert.ok(textPositions.get("16.01M").y < textPositions.get("FEES PAID").y);
+      } else {
+        assert.match(textPositions.get("16.01M").font, landscape ? /242px/ : /262px/);
+        assert.equal(dollarTint, colors.stops[0]);
+      }
       const details = await draw(large, "all", true, "horizon", landscape, name);
+      assert.equal(underlines.length, 0);
       assert.ok(details.includes("$16,014,661"));
       assert.equal(dollarTint, colors.stops[0]);
       await draw(large, "arcus", false, "horizon", landscape, name);
@@ -1233,7 +1345,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     const missing = buildWrappedReport([], {}, ["extended"], { extended: { tokens: [{token:"BTC", volume:"180"}] } });
     const partial = await draw(missing, "all", false, style);
     assert.match(partial, /Fees paid\s+—/i);
-    assert.match(partial, /Partial data/i);
+    assert.equal(missing.projects[0].partial, true);
     assert.equal(partial, await draw(missing, "extended", false, style));
   }
 });

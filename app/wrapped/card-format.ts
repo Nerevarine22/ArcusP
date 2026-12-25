@@ -47,11 +47,6 @@ export function hasVolume(stats: WrappedReport["total"]) {
   return !!stats.fills || stats.volume !== "0";
 }
 
-// Keep scan warnings in the results list even when the local card uses manual data.
-export function showPartialOnCard(stats: WrappedStats) {
-  return stats.partial && !(process.env.NODE_ENV === "development" && stats.manualTrading);
-}
-
 export function projectValue(project: ProjectStats, small = false) {
   if (hasVolume(project)) return volumeLabel(project.volume, small);
   return pointLabel(project) || (project.feesPaid === null ? "—" : feeLabel(project.feesPaid) + " fees");

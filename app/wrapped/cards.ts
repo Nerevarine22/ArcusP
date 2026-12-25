@@ -1,8 +1,8 @@
 import { cardBrand, type CardId, type WrappedReport } from "@/lib/farm-wrapped";
-import { cardHeight, cardWidth, hasVolume, marketRows, showPartialOnCard, type SymbolId } from "./card-format";
+import { cardHeight, cardWidth, hasVolume, marketRows, type SymbolId } from "./card-format";
 import { firTexture } from "./holiday-tree";
 import { drawHorizon } from "./horizon";
-import { defaultSummaryColor, kitMarks, logoColors, projectBadge, summaryThemes, type SummaryColor } from "./poster-art";
+import { defaultSummaryColor, kitMarks, logoColors, projectBadge, summaryThemes, type SummaryColor, type SummaryTheme } from "./poster-art";
 import { drawStudio } from "./studio";
 import { drawSummary } from "./summary";
 import { volumeAxes } from "./volume-rose";
@@ -58,10 +58,12 @@ export async function renderCard(
   const hasManual = items.some(item => item.manualPoints !== undefined);
   const cover = id === "all" && hasVolume(stats) && !view.breakdown;
   const horizon = view.style === "horizon";
+  const summaryTheme: SummaryTheme = summaryThemes[view.summaryColor ?? defaultSummaryColor];
+  const print = !project && summaryTheme.print;
   const badges = horizon && cover ? volumeAxes(items) : items;
   // A manually entered total alone has no token ranking or activity table.
   const totalsOnly = project?.manualTrading && !project.favoriteToken && !project.fills;
-  const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats) || totalsOnly)));
+  const needsTree = horizon && ((cover && !print) || (project && (!view.breakdown || !hasVolume(stats) || totalsOnly)));
   const { width, height } = cardFormat(view);
   const [logos, artwork, marketIcons] = await Promise.all([
     Promise.all(badges.map(item => loadImage((horizon && kitMarks[item.id]) || symbol(item.id)))),
@@ -71,6 +73,7 @@ export async function renderCard(
       : null,
     document.fonts.load(horizon ? '700 100px "Wrapped Manrope"' : "700 60px Satoshi"),
     document.fonts.load(horizon ? '600 39px "Wrapped Space Grotesk"' : "500 34px Satoshi"),
+    horizon && print && document.fonts.load('400 34px "Wrapped Mono"'),
   ]);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -80,7 +83,7 @@ export async function renderCard(
 
   function logo(index: number, x: number, y: number, size: number, emblem = false) {
     const img = logos[index], key = badges[index].id;
-    if (horizon) return projectBadge(ctx, key, img, x, y, size, emblem);
+    if (horizon) return projectBadge(ctx, key, img, x, y, size, emblem, !!print);
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, size / 2, 0, Math.PI * 2);
@@ -101,12 +104,12 @@ export async function renderCard(
   }
   const showPoints = !cover && (!horizon || view.breakdown || !hasVolume(stats));
   const manualPoints = scannedAt !== null && !stats.manualTrading && showPoints && hasManual;
-  const note = [showPartialOnCard(stats) && "Partial data", manualPoints && "Manual points"].filter(Boolean).join("  ·  ");
+  const note = manualPoints ? "Manual points" : "";
   if (horizon) {
     const icons = marketIcons && { native: logos[0], io: marketIcons[0], xyz: marketIcons[1] };
     const markets = icons ? marketRows(project).map(row => ({ ...row, icon: icons[row.key] })) : [];
     drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, width, height,
-      breakdown: view.breakdown, summaryTheme: summaryThemes[view.summaryColor ?? defaultSummaryColor] });
+      breakdown: view.breakdown, summaryTheme });
   } else if (cover) drawSummary(ctx, report, logo, logoColors, note, artwork);
   else drawStudio(ctx, id, items, stats, logo, logoColors, note);
   return canvas;
@@ -141,7 +144,7 @@ export function cardFilename(id: CardId, scannedAt: number | null, view: CardVie
   return "perp-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + cardFormat(view).suffix + ".png";
 }
 
-function download(blob: Blob, filename: string) {
+export function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

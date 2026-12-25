@@ -17,6 +17,8 @@ const paths = {
   previous: "m15 5-7 7 7 7",
   next: "m9 5 7 7-7 7",
   expand: "M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6",
+  pause: "M8 5v14M16 5v14",
+  play: "M6 4l13 8-13 8z",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2",
   download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   copy: "M9 9h12v12H9zM15 6V3H3v12h3",

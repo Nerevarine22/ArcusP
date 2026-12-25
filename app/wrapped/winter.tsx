@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./winter.module.css";
 
-export function useSnow() {
-  const [snow, setSnow] = useState(false);
+export function useMotion() {
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setSnow(!reduced.matches);
+    const sync = () => setPlaying(!reduced.matches);
     sync();
     reduced.addEventListener("change", sync);
     return () => reduced.removeEventListener("change", sync);
   }, []);
-  return [snow, setSnow] as const;
+  return [playing, setPlaying] as const;
 }
 
 // The snowfall has its own viewport layer, independent of the export canvas.

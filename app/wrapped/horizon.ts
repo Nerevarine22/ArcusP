@@ -4,7 +4,7 @@ import {
 } from "./card-format";
 import { drawTree } from "./holiday-tree";
 import {
-  contentCenterY, drawBackdrop, headerRuleY, ink, left, right, width, palette, projectEmblem, ruleThickness,
+  contentCenterY, drawBackdrop, headerRuleY, ink as defaultInk, left, right, width, palette, projectEmblem, ruleThickness,
   summaryGradient, type SummaryTheme,
 } from "./poster-art";
 import { drawVolumeRose } from "./volume-rose";
@@ -27,15 +27,18 @@ type Poster = {
 
 const count = new Intl.NumberFormat("en-US");
 type Metric = { label: string; value: string; icon?: HTMLImageElement; isToken?: boolean };
-const muted = "#c4d5d1";
 const figures = '"Wrapped Manrope", sans-serif';
 const lettering = '"Wrapped Space Grotesk", sans-serif';
+const mono = '"Wrapped Mono", monospace';
 const captionSpacing = 0.065;
 const mostTradedCaption = mostTradedLabel.toUpperCase();
 
 export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
   const { symbol, project, cover, items, stats, logo, markets, note, tree, width: canvasWidth, height } = poster;
   const { summaryTheme } = poster;
+  const print = project ? undefined : summaryTheme.print;
+  const ink = print?.ink ?? defaultInk;
+  const muted = print?.muted ?? "#c4d5d1";
   const theme = project ? palette[project.id] : summaryTheme;
   const { accent } = theme;
   const primary = project ? accent : summaryTheme.stops[0];
@@ -55,7 +58,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
   const scannedMarkets = cover && items.some(item => item.hyperliquidVolumes && item.scannedVolume !== undefined);
 
   function measure(value: string, size: number, spacing: number, family = figures) {
-    ctx.font = (family === figures ? "700 " : "600 ") + size + "px " + family;
+    ctx.font = (family === figures ? "700 " : family === mono ? "400 " : "600 ") + size + "px " + family;
     ctx.letterSpacing = spacing * size + "px";
     return ctx.measureText(value);
   }
@@ -72,7 +75,7 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
   }
 
   function type(value: string, x: number, y: number, initialSize: number, maxWidth: number, color = ink,
-    spacing = -0.04, family = figures, align: CanvasTextAlign = "left", centered = false) {
+    spacing = -0.04, family = figures, align: CanvasTextAlign = "left", centered = false, weight = 0) {
     ctx.textAlign = align;
     const { size, bounds } = fit(value, initialSize, maxWidth, spacing, family);
     const dx = align === "left" ? (bounds.actualBoundingBoxLeft || 0) - size * spacing * 0.62 : 0;
@@ -80,6 +83,14 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     const glyphs = centered && cover && value.includes(",") ? measure(value.replaceAll(",", ""), size, spacing, family) : bounds;
     const dy = centered ? (glyphs.actualBoundingBoxAscent - glyphs.actualBoundingBoxDescent) / 2 || 0 : 0;
     ctx.fillStyle = color;
+    if (weight) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineJoin = "round";
+      ctx.lineWidth = weight * size;
+      ctx.strokeText(value, x + dx, y + dy, maxWidth);
+      ctx.restore();
+    }
     ctx.fillText(value, x + dx, y + dy, maxWidth);
     return Math.min(bounds.width, maxWidth);
   }
@@ -91,12 +102,13 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
 
   function figure(value: string, x: number, y: number, size: number, maxWidth: number,
     color = ink, align: CanvasTextAlign = "left") {
-    return type(value, x, y, size, maxWidth, color, -0.025, figures, align, true);
+    return type(value, x, y, size, maxWidth, color, -0.025, figures, align, true, print && cover ? 0.023 : 0);
   }
 
   function rule(y: number, length = width) {
-    ctx.fillStyle = project ? accent + "42" : summaryGradient(ctx, summaryTheme, left, left + length, "55");
-    ctx.fillRect(left, y, length, ruleThickness);
+    const inset = print && length === canvasWidth - 2 * left ? 9 : 0;
+    ctx.fillStyle = print ? muted + "50" : project ? accent + "42" : summaryGradient(ctx, summaryTheme, left, left + length, "55");
+    ctx.fillRect(left + inset, y, length - inset * 2, ruleThickness);
   }
 
   function caption(label: string, y: number, size = 39, align: "left" | "right" = "left") {
@@ -104,20 +116,95 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
     type(label, align === "left" ? left : right, y, size, width, color, captionSpacing, lettering, align);
   }
 
+  function underlineVolume(length: number, bottom: number, size: number) {
+    const y = bottom + size * 0.07;
+    const thickness = Math.min(size * 0.046, length * 0.018);
+    const end = left + length;
+    const stroke = ctx.createLinearGradient(left, y, end, y);
+    stroke.addColorStop(0, accent + "db");
+    stroke.addColorStop(0.36, accent);
+    stroke.addColorStop(0.75, accent + "cc");
+    stroke.addColorStop(1, accent + "00");
+    ctx.fillStyle = stroke;
+    ctx.beginPath();
+    ctx.moveTo(left, y + 1.4 * thickness);
+    ctx.bezierCurveTo(left + length * 0.26, y - thickness * 0.24, left + length * 0.73, y - thickness * 0.6, end, y);
+    ctx.bezierCurveTo(left + length * 0.69, y + thickness * 0.53, left + length * 0.3, y + thickness, left, y + 1.85 * thickness);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function amount(value: string, y: number, size: number, maxWidth = width, centered = false) {
     const spacing = isProjectPoster ? -0.04 : -0.052;
+    let offset = 0;
+    if (value.startsWith("$")) {
+      value = value.slice(1);
+      // This advance includes the dollar glyph. Only the whitespace after it shrinks.
+      const advance = (isProjectPoster ? 120 : 124) * size / 257;
+      const scale = Math.min(1, (maxWidth - 6) / (measure(value, size, spacing).width + advance));
+      size *= scale;
+      offset = advance * scale;
+      const dollarY = centered ? y : y - 31 * size / 257;
+      type("$", left, dollarY, 178 * size / 257, offset, primary, -0.03, figures, "left", centered);
+    }
+    const digitsWidth = type(value, left + offset, y, size, maxWidth - offset, ink, spacing, figures, "left", centered);
+    if (landscape && project && volume) {
+      // Keep the stroke clear of comma tails in full dollar amounts.
+      const descent = ctx.measureText(value).actualBoundingBoxDescent || 0;
+      underlineVolume(offset + digitsWidth, y + descent, size);
+    }
+  }
+
+  function highlightedTotal() {
+    const value = posterVolume(stats.volume);
+    const x = 55, y = landscape ? 586 : 375;
+    const w = landscape ? 740 : cardWidth - 2 * x, h = landscape ? 198 : 250;
+    const max = w - 38;
+    const center = y + h / 2;
+    const color = print?.light ? "#ffffff" : theme.base;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 13);
+    ctx.fill();
     if (!value.startsWith("$")) {
-      type(value, left, y, size, maxWidth, ink, spacing, figures, "left", centered);
+      type(value, x + w / 2, center, h * 0.88, max, color, -0.065, figures, "center", true);
       return;
     }
     const digits = value.slice(1);
-    // This advance includes the dollar glyph. Only the whitespace after it shrinks.
-    const advance = (isProjectPoster ? 120 : 124) * size / 257;
-    const scale = Math.min(1, (maxWidth - 6) / (measure(digits, size, spacing).width + advance));
-    const fontSize = size * scale;
-    const dollarY = centered ? y : y - 31 * fontSize / 257;
-    type("$", left, dollarY, 178 * fontSize / 257, advance * scale, primary, -0.03, figures, "left", centered);
-    type(digits, left + advance * scale, y, fontSize, maxWidth - advance * scale, ink, spacing, figures, "left", centered);
+    const spacing = -0.058;
+    const size = h * 0.92;
+    const advance = size * 0.49;
+    const natural = advance + measure(digits, size, spacing).width;
+    const scale = Math.min(1, max / natural);
+    const start = x + (w - natural * scale) / 2 - size * scale * 0.04;
+    type("$", start, center + 6, size * scale * 0.76, advance * scale, color + "b0", -0.03, figures, "left", true);
+    type(digits, start + advance * scale, center - 3, size * scale, max - advance * scale, color, spacing, figures, "left", true, 0.028);
+  }
+
+  function printCover() {
+    const edge = 85;
+    const foot = height - (landscape ? 134 : 150);
+    const metricsY = landscape ? 906 : foot - 165;
+    const tokenX = landscape ? 526 : 615;
+    const space = landscape ? 794 : cardWidth - edge;
+    const titleY = landscape ? 560 : 338;
+    type("TOTAL TRADING VOLUME", edge, titleY, landscape ? 36 : 38, 560, muted, 0, mono);
+    if (!landscape && note) type(note, right, titleY, 29, 355, muted, 0, lettering, "right");
+    if (scannedMarkets) type("HL markets from scan", landscape ? canvasWidth - 342 : right,
+      landscape ? (note ? 163 : 121) : 275, 24, 360, muted, 0, lettering, "right");
+    highlightedTotal();
+    type("FEES PAID", edge, metricsY, 31, 350, muted, 0, mono);
+    type(feeLabel(stats.feesPaid), edge, metricsY + 94, 70, stats.favoriteToken ? tokenX - edge - 38 : space - edge);
+    if (stats.favoriteToken) {
+      type(mostTradedCaption, tokenX, metricsY, 31, space - tokenX, muted, 0, mono);
+      type(stats.favoriteToken, tokenX, metricsY + 94, 70, space - tokenX, ink, -0.035, lettering);
+    }
+    ctx.save();
+    ctx.translate(chartX, 0);
+    drawVolumeRose(ctx, items, logo, figure, height, null, summaryTheme);
+    ctx.restore();
+    rule(foot, canvasWidth - 2 * left);
+    type("perp-tool.vercel.app/wrapped", edge, foot + 76, 29, width, muted, -0.015, mono);
   }
 
   const pairWidth = project ? width : column;
@@ -391,11 +478,12 @@ export function drawHorizon(ctx: CanvasRenderingContext2D, poster: Poster) {
 
   ctx.textBaseline = "alphabetic";
   drawBackdrop(ctx, theme, canvasWidth, height);
-  type(cardTitle, 156, 127, 50, 625, ink, -0.035, lettering);
+  type(cardTitle, print ? 163 : 156, print ? 133 : 127, 50, 625, ink, -0.035, lettering, "left", false, print ? 0.022 : 0);
   rule(headerRuleY, canvasWidth - 2 * left);
   if (isProjectPoster) return projectPoster(project, tree);
-  if (landscape && note) type(note, canvasWidth - left - 226, 121, 30, 680, muted, 0.01, lettering, "right");
+  if (landscape && note) type(note, canvasWidth - (print ? 342 : left + 226), 121, 30, 680, muted, 0.01, lettering, "right");
   if (project) return projectDetails(project);
+  if (cover && print) return printCover();
   if (landscape) return landscapeSummary();
   if (cover) return summary();
   type("All projects", left, 337, 94, width - 180, ink, -0.035, lettering);

@@ -56,7 +56,7 @@ export function TradingEditor({ id, trading, apply, close }: {
         <button className={styles.addRow} type="button" onClick={() => setRows([...rows, emptyRow])}>
           <Icon name="plus" size={15} /> Add token
         </button>
-        <p>Enter a total without a token, or split volume by token. Rows are added together. The token with the most volume is your favorite.</p>
+        <p>Enter a total without a token, or split volume by token. Rows are added together. The token with the highest volume appears under Most traded.</p>
         <label className={styles.feesField}>Fees paid (USD)
           <input inputMode="decimal" placeholder="Optional" autoComplete="off" value={fees} onChange={e => setFees(e.target.value)} />
         </label>

@@ -1,15 +1,30 @@
-import { cardBrand, type CardId, type WrappedProject, type WrappedReport } from "@/lib/farm-wrapped";
-import { cardHeight, cardWidth, hasVolume, marketRows, storyHeight } from "./card-format";
+import { cardBrand, type CardId, type WrappedReport } from "@/lib/farm-wrapped";
+import { cardHeight, cardWidth, hasVolume, marketRows, showPartialOnCard, type SymbolId } from "./card-format";
 import { firTexture } from "./holiday-tree";
 import { drawHorizon } from "./horizon";
-import { kitMarks, logoColors, projectBadge } from "./poster-art";
+import { defaultSummaryColor, kitMarks, logoColors, projectBadge, summaryThemes, type SummaryColor } from "./poster-art";
 import { drawStudio } from "./studio";
 import { drawSummary } from "./summary";
+import { volumeAxes } from "./volume-rose";
 
 export { feeLabel, hasVolume, marketRows, pnlLabel, pointLabel, projectValue, volumeLabel } from "./card-format";
-export type CardView = { style: "horizon" | "studio"; breakdown: boolean; story?: boolean };
+export type CardView = {
+  style: "horizon" | "studio";
+  breakdown: boolean;
+  landscape?: boolean;
+  summaryColor?: SummaryColor;
+};
 
-export type SymbolId = WrappedProject | "io" | "xyz";
+const cardFormats = {
+  portrait: { width: cardWidth, height: cardHeight, suffix: "" },
+  landscape: { width: 1920, height: 1440, suffix: "-4x3" },
+} as const;
+
+export function cardFormat(view: CardView) {
+  return view.style === "horizon" && view.landscape ? cardFormats.landscape : cardFormats.portrait;
+}
+
+export type { SymbolId } from "./card-format";
 
 export function symbol(id: SymbolId) {
   if (id === "arcus") return "/brand/arcus-symbol.svg";
@@ -43,27 +58,28 @@ export async function renderCard(
   const hasManual = items.some(item => item.manualPoints !== undefined);
   const cover = id === "all" && hasVolume(stats) && !view.breakdown;
   const horizon = view.style === "horizon";
+  const badges = horizon && cover ? volumeAxes(items) : items;
   // A manually entered total alone has no token ranking or activity table.
-  const totalsOnly = project?.manualTrading && !project.favoriteToken;
+  const totalsOnly = project?.manualTrading && !project.favoriteToken && !project.fills;
   const needsTree = horizon && (cover || (project && (!view.breakdown || !hasVolume(stats) || totalsOnly)));
-  const height = horizon && view.story ? storyHeight : cardHeight;
+  const { width, height } = cardFormat(view);
   const [logos, artwork, marketIcons] = await Promise.all([
-    Promise.all(items.map(item => loadImage((horizon && kitMarks[item.id]) || symbol(item.id)))),
+    Promise.all(badges.map(item => loadImage((horizon && kitMarks[item.id]) || symbol(item.id)))),
     needsTree ? loadImage(firTexture) : !horizon && cover ? loadImage("/wrapped/year-2026.webp").catch(() => null) : null,
     horizon && project?.hyperliquidVolumes
       ? Promise.all([loadImage(symbol("io")), loadImage(symbol("xyz"))])
       : null,
     document.fonts.load(horizon ? '700 100px "Wrapped Manrope"' : "700 60px Satoshi"),
-    document.fonts.load(horizon ? '400 39px "Wrapped Mono"' : "500 34px Satoshi"),
+    document.fonts.load(horizon ? '600 39px "Wrapped Space Grotesk"' : "500 34px Satoshi"),
   ]);
   const canvas = document.createElement("canvas");
-  canvas.width = cardWidth;
+  canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
   ctx.textBaseline = "middle";
 
   function logo(index: number, x: number, y: number, size: number, emblem = false) {
-    const img = logos[index], key = items[index].id;
+    const img = logos[index], key = badges[index].id;
     if (horizon) return projectBadge(ctx, key, img, x, y, size, emblem);
     ctx.save();
     ctx.beginPath();
@@ -84,13 +100,13 @@ export async function renderCard(
     ctx.restore();
   }
   const showPoints = !cover && (!horizon || view.breakdown || !hasVolume(stats));
-  const source = stats.manualTrading ? "Manual data" : showPoints && hasManual && "Manual points";
-  const note = [stats.partial && "Partial data", scannedAt !== null && source].filter(Boolean).join("  ·  ");
+  const manualPoints = scannedAt !== null && !stats.manualTrading && showPoints && hasManual;
+  const note = [showPartialOnCard(stats) && "Partial data", manualPoints && "Manual points"].filter(Boolean).join("  ·  ");
   if (horizon) {
     const icons = marketIcons && { native: logos[0], io: marketIcons[0], xyz: marketIcons[1] };
     const markets = icons ? marketRows(project).map(row => ({ ...row, icon: icons[row.key] })) : [];
-    drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, height,
-      breakdown: view.breakdown });
+    drawHorizon(ctx, { symbol: logos[0], project, cover, items, stats, logo, markets, note, tree: artwork, width, height,
+      breakdown: view.breakdown, summaryTheme: summaryThemes[view.summaryColor ?? defaultSummaryColor] });
   } else if (cover) drawSummary(ctx, report, logo, logoColors, note, artwork);
   else drawStudio(ctx, id, items, stats, logo, logoColors, note);
   return canvas;
@@ -121,8 +137,8 @@ export async function png(card: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => card.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG export failed.")), "image/png"));
 }
 
-export function cardFilename(id: CardId, scannedAt: number | null, story = false) {
-  return "perp-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + (story ? "-story" : "") + ".png";
+export function cardFilename(id: CardId, scannedAt: number | null, view: CardView = { style: "horizon", breakdown: false }) {
+  return "perp-wrapped-2026-" + (scannedAt === null ? "sample-" : "") + cardBrand(id) + cardFormat(view).suffix + ".png";
 }
 
 function download(blob: Blob, filename: string) {
@@ -145,8 +161,8 @@ export async function downloadCards(report: WrappedReport, scannedAt: number | n
   const files: Record<string, Uint8Array> = {};
   for (const id of cardIds(report)) {
     const blob = await png(await renderCard(report, id, scannedAt, view));
-    files[cardFilename(id, scannedAt, view.story)] = new Uint8Array(await blob.arrayBuffer());
+    files[cardFilename(id, scannedAt, view)] = new Uint8Array(await blob.arrayBuffer());
   }
   download(new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }),
-    "perp-wrapped-2026" + (scannedAt === null ? "-samples" : "") + (view.story ? "-stories" : "") + ".zip");
+    "perp-wrapped-2026" + (scannedAt === null ? "-samples" : "") + cardFormat(view).suffix + ".zip");
 }

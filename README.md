@@ -22,10 +22,14 @@ collection. No wallet connection or signature is needed.
 Use **Manual entry** for Extended, Omni by Variational, Nado and ONDO. Enter 2026
 volume and fees paid in USD. You can leave unknown
 fields blank. Enter volume once without a ticker or split it across tokens.
-Each row contributes to total volume. Only rows with a ticker contribute to
-the favorite token. These entries work without wallets and can be edited after
+Each row contributes to total volume. Only rows with a ticker count toward
+the most traded token. These entries work without wallets and can be edited after
 scanning without another request. Only wallet records contribute fills and
 active days. The Omni card is labeled **Variational**.
+
+On Vercel, scanned project volumes come directly from the wallet records.
+Only the local development server (`npm run dev`) allows adjustments to scanned
+volumes. Adjustments last until the next scan.
 
 For Pacifica, enter each trading account separately. The public
 [trade history API](https://docs.pacifica.fi/api-documentation/api/rest-api/account/get-trade-history)
@@ -64,14 +68,14 @@ of 10,000 fills as partial, even when the API returns additional rows. Empty
 groups on a partial card show a dash. Incomplete history
 is marked on the affected cards. Fees paid are positive execution charges in USD
 and USDC before rebates. Funding is excluded. Other fee currencies and unknown
-tickers are skipped and marked as partial data. The favorite token is the base
+tickers are skipped and marked as partial data. **Most traded** is the base
 symbol with the highest combined USD volume. Equal totals use alphabetical order.
 Market variants such as BTC-USD and BTC/USDC share a total across all included
 wallets and projects. Each fill contributes once.
 
 Project cards in **Breakdown** show the active day count, longest streak of consecutive UTC days
 and highest volume month. The card ranks up to three tokens across selected
-wallets. The first token is the favorite. The highlighted share uses total
+wallets. The first token appears under **Most traded**. The highlighted share uses total
 recorded volume, including other and unidentified tokens. On Hyperliquid, a
 larger deployment can take the leading token's place in the highlight. Native
 perpetuals alone fall back to the top token. Partial cards use available fills.
@@ -103,34 +107,35 @@ select **Remove data** to remove the project's entry.
 The browser renders one PERP Wrapped card per project with activity or manual data.
 With two or more projects, you can download the cards together in a ZIP.
 The preview and ZIP include a summary card from three projects onward.
-The summary highlights total trading volume above the project logos. Total
-fees and the favorite token, when available, appear at the bottom.
-The radar at the top of the tree uses a linear scale from zero at the center
-to the largest recorded project volume at the outer ring. A compact USD amount
+The summary shows total trading volume, fees and the most traded token when
+available. Choose a color below the summary to change its background, chart
+and tree. The chart separates Hyperliquid volume into native perpetuals,
+Entropy IO and trade.xyz. Each fill counts once toward the total.
+The tree sits in the lower right corner. The radar uses a linear scale from zero
+at the center to the largest recorded project volume at the outer ring. A compact USD amount
 appears beside each logo. Select **Breakdown** for full amounts. If a project
 has no recorded volume, the chart uses horizontal bars with a dash for each
 missing amount. The **Snow** switch controls the background
 animation. It starts off with reduced motion and does not affect exported images.
-Project posters show trading volume, fees and the favorite token when known.
+Project posters show trading volume, fees and the most traded token when known.
 Volumes of at least a million dollars use compact notation on those posters.
 Select **Breakdown** to see full dollar figures, top tokens and trading activity.
 This changes both the preview and the PNG and ZIP downloads.
 Reports without volume show the breakdown automatically.
 Use **Download PNG** below the card or in the enlarged preview to save the
-current image. The default is 1080 × 2050. Select **9:16** for 1080 × 1920
-Stories. This setting also applies to copied images and every card in the
-ZIP. Story filenames end in `-story.png`. Generated reports have **Copy image** and
+current image. The default is 1080 × 2050. Select **4:3** for 1920 × 1440
+landscape cards. This setting also applies to copied images and every card in the
+ZIP. Landscape filenames end in `-4x3.png`. Generated reports have **Copy image** and
 **Download all cards (.zip)** for the full set.
 Cards and filenames omit wallet addresses. The renderer uses the supplied
-PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks, Manrope
-and DM Mono from `public/wrapped/kit/`. Both font licenses are under `fonts/`
-there. RISEx, BULK, Pacifica, Variational and Extended use the site's existing
+PEPR Wrapped kit's tree texture, Arcus, TxFlow and Hyperliquid marks and Manrope
+figures from `public/wrapped/kit/`. Card labels use the local Space Grotesk
+SemiBold font. RISEx, BULK, Pacifica, Variational and Extended use the site's existing
 marks. Nado uses the [app symbol](https://app.nado.xyz/icon.svg).
 ONDO uses the white symbol from [Ondo Finance](https://ondo.finance/).
 Lighter uses the [Lighter mark](https://lighter.xyz/media/logo-mark.svg).
 Lighter RH uses the [Robinhood feather](https://cdn.robinhood.com/assets/generated_assets/hoodchain_docsite/feather-dark.svg).
-Each logo is
-centered on the tree using its visible bounds. Statistics come from the
+Each project card centers its logo on the tree using its visible bounds. Statistics come from the
 selected report. The kit's demo values and editor are not part of the app.
 
 ### Optional Extended API for local development

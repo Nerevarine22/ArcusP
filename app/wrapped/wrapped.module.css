@@ -5,6 +5,13 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Wrapped Space Grotesk";
+  src: url("/fonts/txflow/SpaceGrotesk-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
 .page {
   --ink: #f5f8f2;
   --dim: #a1b5c9;
@@ -213,6 +220,16 @@
 .marketFields:has(.tokenRow button) .tokenRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 28px; }
 .tokenRow button { display: grid; place-items: center; min-height: 38px; }
 .marketFields .addRow { display: flex; gap: 5px; align-items: center; font-size: 14px; color: var(--accent); padding: 12px 0 3px; }
+.volumeModes { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--edge); border-radius: 11px; background: #020d1b80; }
+.volumeModes button { flex: 1; min-height: 38px; color: var(--dim); border-radius: 7px; font-size: 14px; }
+.volumeModes button[aria-pressed=true] { background: var(--surface); color: var(--accent); box-shadow: inset 0 0 0 1px var(--edge); }
+.volumeTotals {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px;
+  margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--edge);
+  color: var(--dim); font-size: 14px;
+}
+.volumeTotals dd { margin: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.volumeTotals .newVolume { color: var(--accent); font-weight: 700; }
 .cover {
   position: relative; isolation: isolate; overflow: hidden; justify-self: center; pointer-events: none;
   width: min(100%, clamp(260px, (100svh - var(--header) - var(--inset-top) - var(--inset-bottom) - 48px) * 1080 / 2050, 430px));
@@ -250,17 +267,15 @@
 }
 .coverStar::after { rotate: 45deg; scale: .62; }
 .deck {
-  --card-height: 2050;
   --row-gap: 16px;
   /* Fit the image above the pager and downloads, including the space around them. */
   --tools-height: calc(88px + 2 * var(--row-gap));
   --reserved: calc(var(--header) + var(--inset-top) + var(--inset-bottom) + var(--tools-height));
-  --preview: clamp(240px, (100svh - var(--reserved)) * 1080 / var(--card-height), 460px);
+  --preview: clamp(240px, (100svh - var(--reserved)) * var(--card-width) / var(--card-height), var(--max-preview, 460px));
   display: grid; grid-template-columns: minmax(0, 1fr) min(100%, var(--preview)) minmax(0, 1fr); align-items: center;
   width: min(100%, max(406px, var(--preview) + 134px)); min-width: 0; justify-self: center;
   gap: var(--row-gap) 0;
 }
-.deck[data-story=true] { --card-height: 1920; }
 .stack {
   width: 100%;
   grid-row: 1; grid-column: 2; position: relative; isolation: isolate; touch-action: pan-y;
@@ -323,6 +338,36 @@
 .actions :is(a, button) { flex: 1; }
 .actions svg, .page .edit { color: var(--accent); }
 .actions a[aria-disabled=true] { opacity: .5; }
+.actions:has(.summaryColors) { gap: 9px; flex-wrap: nowrap; }
+.summaryColors {
+  display: flex; flex: none; padding: 0 4px; height: 46px; background: var(--surface);
+  border: 1px solid var(--edge); border-radius: 10px;
+}
+.summaryColors label {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: clamp(31px, 7.6cqw, 39px); margin: 0; cursor: pointer;
+}
+.summaryColors input[type=radio] {
+  appearance: none; width: 23px; height: 23px; margin: 0; padding: 0; cursor: pointer; border: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff47;
+}
+.summaryColors label:hover input, .summaryColors input:checked { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+.summaryColors input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.summaryColors svg { position: absolute; color: white; pointer-events: none; filter: drop-shadow(0 1px 2px #07131ec9); }
+@container (max-width: 430px) {
+  .actions:has(.summaryColors) { gap: 7px; }
+  .actions:has(.summaryColors) :is(a[download], button) { gap: 6px; padding: 0 5px; font-size: 13px; }
+}
+@container (max-width: 390px) {
+  /* Allow for the separate color row and its gap on narrow screens. */
+  .deck:has(.summaryColors) .stack {
+    max-width: max(240px, (100svh - var(--reserved) - 53px) * var(--card-width) / var(--card-height));
+    justify-self: center;
+  }
+  .actions:has(.summaryColors) { flex-wrap: wrap; }
+  .summaryColors { width: 100%; justify-content: center; gap: 10px; }
+  .summaryColors label { width: 42px; }
+}
 .toolbar button:hover:enabled, .actions :is(button:enabled, a[href]):hover { color: white; }
 .pager > button:hover, .actions :is(button:enabled, a[href]):hover, .cardTools button:hover:enabled {
   background: color-mix(in srgb, var(--accent) 14%, var(--paper)); border-color: var(--accent);
@@ -330,7 +375,8 @@
 
 .page dialog.largeCard {
   background: none; max-width: none; max-height: none; border: 0; padding: 0;
-  width: min(1080px, (100dvh - 80px) * 1080 / var(--card-height), 96vw); box-shadow: none; border-radius: 0; overflow: visible;
+  width: min(var(--card-width) * 1px, (100dvh - 80px) * var(--card-width) / var(--card-height), 96vw);
+  box-shadow: none; border-radius: 0; overflow: visible;
 }
 .page .largeCard::backdrop { background: #020913ee; }
 .largeCard img { display: block; width: 100%; height: auto; cursor: zoom-out; border-radius: 15px; }
@@ -345,13 +391,18 @@
 .results h1 { font-size: clamp(29px, 3.1vw, 43px); }
 .results .intro { font-size: 16px; margin: 8px 0 22px; }
 .list { display: grid; gap: 5px; margin-bottom: 22px; }
+.resultRow { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.resultName { display: flex; align-items: center; flex-wrap: wrap; column-gap: 10px; text-align: left; }
+.list:has(.volumeEdit) .resultRow { grid-template-columns: minmax(0, 1fr) 40px; gap: 4px; }
+.list .volumeEdit { padding: 0; height: 40px; justify-content: center; color: var(--dim); }
+.list .volumeEdit:is(:hover, [data-edited=true]) { color: var(--accent); border-color: var(--edge); }
 .list button {
   padding: 10px 14px; border-radius: 11px; font-size: 16px; font-weight: 700;
   border: 1px solid transparent; gap: 12px;
 }
 .list button:enabled:hover { background: var(--surface); }
 .list button:disabled { opacity: .62; }
-.list button > span:last-of-type { margin-left: auto; font-weight: 500; color: #dce6f2; font-size: 15px; text-align: right; overflow-wrap: anywhere; }
+.list button > span:last-of-type { margin-left: auto; flex-shrink: 0; max-width: 50%; font-weight: 500; color: #dce6f2; font-size: 15px; text-align: right; overflow-wrap: anywhere; }
 .list strong { display: block; font-size: 13px; color: var(--accent); }
 .list small { color: #ffc094; font-size: 11px; }
 .list .symbol, .allIcon { width: 32px; flex-shrink: 0; }
@@ -431,6 +482,8 @@
   .actions :is(button, a[download]) { font-size: 13px; gap: 7px; }
   .list button { padding: 9px 8px; font-size: 14px; }
   .list button > span:last-of-type { font-size: 13px; }
+  .list:has(.volumeEdit) .resultRow button[aria-pressed] { gap: 6px; }
+  .list:has(.volumeEdit) .resultRow button[aria-pressed] > svg { display: none; }
   .page dialog { padding: 22px; }
   .page dialog p { font-size: 14px; }
   .page dialog .tradingTitle { font-size: 21px; }
@@ -447,8 +500,14 @@
   .main:has(.results) .deck {
     position: sticky;
     align-self: start;
-    top: max(20px, (100svh - var(--preview) * var(--card-height) / 1080 - var(--tools-height)) / 2);
+    top: max(20px, (100svh - var(--preview) * var(--card-height) / var(--card-width) - var(--tools-height)) / 2);
   }
+  .deck[data-landscape=true] {
+    --max-preview: 542px;
+    width: 100%;
+  }
+  .deck[data-landscape=true] .pager > button { margin-right: 12px; }
+  .deck[data-landscape=true] .pager > button:last-child { margin: 0 0 0 12px; }
   .results .manualEntry { margin-block: 16px; padding-top: 18px; }
   .list { gap: 3px; margin-bottom: 16px; }
   .list button { padding-block: 7px; }
@@ -472,6 +531,9 @@
   .header nav { gap: 4px; }
   .header nav > :is(a,button) { padding: 7px; }
   .actions :is(button, a[download]) { padding-inline: 4px; }
+  .list .symbol, .allIcon { width: 26px; }
+  .resultName { flex-direction: column; align-items: start; }
+  .list:has(.volumeEdit) .resultRow:not(:has(.volumeEdit)) { grid-template-columns: minmax(0, 1fr); }
 }
 @media(prefers-reduced-motion: no-preference) {
   .form, .results > div:first-child { animation: enter .42s ease-out; }

@@ -1,11 +1,12 @@
-import { hyperliquidMarkets, pointUnit, type ProjectStats, type WrappedReport, type WrappedStats } from "@/lib/farm-wrapped";
+import { hyperliquidMarkets, pointUnit, type ProjectStats, type WrappedProject, type WrappedReport, type WrappedStats } from "@/lib/farm-wrapped";
 
 export const cardTitle = "PERP Wrapped";
+export const mostTradedLabel = "Most traded";
 export const cardWidth = 1080;
 export const cardHeight = 2050;
-export const storyHeight = 1920;
 
 export type Logo = (index: number, x: number, y: number, diameter: number, emblem?: boolean) => void;
+export type SymbolId = WrappedProject | "io" | "xyz";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const feesUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -46,6 +47,11 @@ export function hasVolume(stats: WrappedReport["total"]) {
   return !!stats.fills || stats.volume !== "0";
 }
 
+// Keep scan warnings in the results list even when the local card uses manual data.
+export function showPartialOnCard(stats: WrappedStats) {
+  return stats.partial && !(process.env.NODE_ENV === "development" && stats.manualTrading);
+}
+
 export function projectValue(project: ProjectStats, small = false) {
   if (hasVolume(project)) return volumeLabel(project.volume, small);
   return pointLabel(project) || (project.feesPaid === null ? "—" : feeLabel(project.feesPaid) + " fees");
@@ -57,7 +63,7 @@ export function breakdownColumns(items: ProjectStats[], stats: WrappedReport["to
   if (hasVolume(stats)) columns.push({ title: "Volume", weight: 128,
     format: row => hasVolume(row) ? volumeLabel(row.volume, true) : "—" });
   if (stats.feesPaid !== null) columns.push({ title: "Fees paid", weight: 120, format: row => feeLabel(row.feesPaid) });
-  if (hasVolume(stats)) columns.push({ title: "Favorite", weight: 110, format: row => row.favoriteToken || "—" });
+  if (hasVolume(stats)) columns.push({ title: mostTradedLabel, weight: 110, format: row => row.favoriteToken || "—" });
   if (items.some(row => pointLabel(row))) columns.push({ title: "Points", weight: 207, format: row => pointLabel(row) || "—" });
   const unit = 712 / columns.reduce((sum, col) => sum + col.weight, 0);
   let edge = 304;
@@ -80,12 +86,13 @@ export function posterVolume(volume: string) {
   return value >= 1_000_000 ? "$" + posterDollars.format(value) : volumeLabel(volume);
 }
 
-export function marketRows(item?: ProjectStats) {
+export function marketRows(item?: ProjectStats, small = false) {
   const volumes = item?.hyperliquidVolumes;
   if (!volumes) return [];
-  return hyperliquidMarkets.map(({ key, name }) => ({
-    key, name, value: item.partial && volumes[key] === "0" ? "—" : volumeLabel(volumes[key]),
-  }));
+  return hyperliquidMarkets.map(({ key, name }) => {
+    const volume = item.partial && volumes[key] === "0" ? null : volumes[key];
+    return { key, name, volume, value: volume === null ? "—" : volumeLabel(volume, small) };
+  });
 }
 
 export type MarketRow = ReturnType<typeof marketRows>[number];
@@ -97,7 +104,7 @@ function shareLabel(share: number) {
 }
 
 export function tokenRows(stats: WrappedStats) {
-  const total = Number(stats.volume);
+  const total = Number(stats.scannedVolume ?? stats.volume);
   if (!(total > 0)) return [];
   return stats.topTokens.map(({ token, volume }) => {
     const share = Number(volume) / total;
@@ -108,6 +115,7 @@ export function tokenRows(stats: WrappedStats) {
 // Compare raw volumes, never the rounded dollar labels. A deployment and a
 // token describe overlapping sets of fills, so only one gets the headline.
 export function volumeHighlight(project: ProjectStats) {
+  if (project.scannedVolume !== undefined) return null;
   const total = Number(project.volume);
   if (!(total > 0)) return null;
   const token = project.topTokens[0];

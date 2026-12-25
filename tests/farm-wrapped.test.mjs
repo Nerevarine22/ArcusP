@@ -9,11 +9,12 @@ registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 } });
-const { WRAPPED_START, WRAPPED_END, parseWallets, parseWrappedPnl, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, manualProjects, supportedWrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
+const { WRAPPED_START, WRAPPED_END, editedVolume, parseWallets, parseWrappedPnl, parseWrappedPoints, parseTradingInput, wrappedToken, tradingActivity, wrappedProjects, manualProjects, supportedWrappedProjects, buildWrappedReport } = await import("../lib/farm-wrapped.ts");
 const { cardFilename, cardIds, marketRows, png, pnlLabel, pointLabel, projectValue, renderCard, symbol } = await import("../app/wrapped/cards.ts");
 const { example } = await import("../app/wrapped/sample.ts");
 const { feeLabel, posterVolume, tokenRows, volumeHighlight } = await import("../app/wrapped/card-format.ts");
 const { volumeAxes, roseLayout } = await import("../app/wrapped/volume-rose.ts");
+const { summaryThemes, palette } = await import("../app/wrapped/poster-art.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
 const { collectTxHistory } = await import("../lib/txflow-wallet.ts");
 const { scanWallets } = await import("../app/wrapped/scan.ts");
@@ -92,6 +93,90 @@ test("unavailable scans do not turn into zero activity or sample cards", () => {
   assert.equal(mixed.total.volume, "500");
 });
 
+test("USD volume edits accept pasted amounts and add to the current volume without rounding", () => {
+  assert.equal(editedVolume("$2,500,000.25"), "2500000.25");
+  assert.equal(editedVolume(" 2 500 000,5 ", "2508286.000000000000000001"), "5008286.500000000000000001");
+  assert.equal(editedVolume("0,125"), "0.125");
+  assert.equal(editedVolume(".8", "0.2"), "1");
+  assert.equal(editedVolume("0"), "0");
+  for (const input of ["", "-1", "NaN", "Infinity", "2e6", "9,54,111", "1.2.3", "1 4", "0.1234567890123456789"]) {
+    assert.equal(editedVolume(input), null);
+  }
+  assert.equal(editedVolume("1", "999999999999999"), null);
+});
+
+function setReportEnvironment(t, mode) {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = mode;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  });
+}
+
+test("production ignores volume overrides on scanned exchanges and keeps manual entries separate", t => {
+  setReportEnvironment(t, "production");
+  const scans = [
+    result(evm, "arcus", [day(1, "123")], { status: "partial" }),
+    result(other, "arcus", [day(2, "77")]),
+    result(evm, "txflow", [day(0, "35")]),
+    result(evm, "risex", []),
+    result(evm, "bulk", [], { status: "unavailable" }),
+  ];
+  const entry = { tokens: [{ token: "ETH", volume: "50" }] };
+  const overrides = { arcus: "9999", txflow: "0", risex: "100", bulk: "250", ondo: "1000" };
+  const report = buildWrappedReport(scans, {}, supportedWrappedProjects, {}, {}, overrides);
+  assert.deepEqual(report, buildWrappedReport(scans));
+  assert.equal(report.total.volume, "235");
+  assert.equal(report.total.partial, true);
+  for (const id of manualProjects) {
+    const mixed = buildWrappedReport(scans, {}, supportedWrappedProjects, { [id]: entry, arcus: entry }, {}, overrides);
+    assert.deepEqual(mixed.projects.map(row => [row.id, row.volume]), [["arcus", "200"], ["txflow", "35"], [id, "50"]]);
+    assert.equal(mixed.total.volume, "285");
+  }
+});
+
+test("volume edits apply once across wallets and survive independent manual project changes", t => {
+  setReportEnvironment(t, "development");
+  const first = result(evm, "arcus", [day(1, "60")], { tokens: [{ token: "BTC", volume: "60" }], feesPaid: "0.6" });
+  const scans = [first, first, result(other, "arcus", [day(2, "40")], {
+    tokens: [{ token: "ETH", volume: "40" }], feesPaid: "0.4", status: "partial",
+  }), result(evm, "txflow", [day(2, "200")], { feesPaid: "2" })];
+  const base = buildWrappedReport(scans);
+  const edit = (volumes, manual = {}) => buildWrappedReport(scans, {}, supportedWrappedProjects, manual, {}, volumes);
+  const adjusted = edit({ arcus: "25" });
+  assert.equal(adjusted.total.volume, "225");
+  assert.equal(adjusted.total.manualTrading, true);
+  assert.equal(adjusted.total.partial, true);
+  assert.equal(adjusted.total.feesPaid, "3");
+  const [arcus, txflow] = adjusted.projects;
+  assert.deepEqual(txflow, base.projects[1]);
+  assert.deepEqual(arcus, { ...base.projects[0], scannedVolume: "100", volume: "25", manualTrading: true });
+  assert.deepEqual(tokenRows(arcus).map(row => row.percentage), ["60%", "40%"]);
+  assert.equal(volumeHighlight(arcus), null);
+  const mixed = edit({ arcus: "25", txflow: "305.55", ondo: "500" },
+    { ondo: { tokens: [{ token: "BTC", volume: "50.15" }], feesPaid: "0" } });
+  assert.equal(mixed.total.volume, "380.7");
+  assert.deepEqual(cardIds(mixed), ["all", "arcus", "txflow", "ondo"]);
+  assert.deepEqual(volumeAxes(mixed.projects).map(axis => axis.value), ["$25", "$306", "$50.15"]);
+  assert.equal(edit({ arcus: "0" }).total.volume, "200");
+  assert.deepEqual(edit({ arcus: "100.00", txflow: "-20" }), base);
+  assert.deepEqual(edit({}), base);
+});
+
+test("a manual volume on a missing scan is reversible and never creates fills or fees", t => {
+  setReportEnvironment(t, "development");
+  const scans = [result(evm, "arcus", [], { status: "unavailable" }), result(evm, "txflow", [])];
+  const report = buildWrappedReport(scans, {}, wrappedProjects, {}, {}, { arcus: "150", txflow: "25", bulk: "100" });
+  assert.deepEqual(cardIds(report), ["arcus", "txflow"]);
+  assert.equal(report.total.volume, "175");
+  assert.equal(report.total.feesPaid, null);
+  assert.equal(report.total.wallets, 0);
+  assert.equal(report.total.fills, 0);
+  assert.ok(report.projects.every(project => project.partial && project.scannedVolume === "0"));
+  assert.deepEqual(cardIds(buildWrappedReport(scans)), []);
+});
+
 test("manual project totals distinguish blank, zero, decimal and invalid input", () => {
   assert.equal(parseWrappedPoints("   "), undefined);
   assert.equal(parseWrappedPoints("0"), 0);
@@ -126,7 +211,7 @@ test("manual Extended Xpoints replace wallet Xpoints until cleared", () => {
   assert.equal(projectValue(restored.projects[0]), "100 Xpoints");
 });
 
-test("fees are positive costs only and favorites are chosen by summed token volume, including runners-up", () => {
+test("fees are positive costs only and the most traded token is chosen by summed volume, including runners-up", () => {
   const scan = (project, rows) => tradingActivity(project, rows, WRAPPED_END, "complete");
   const first = { wallet: evm, scan: scan("arcus", [fill("BTC-USD", "55", "0.03"), fill("eth-USD", "50", "-0.015")]) };
   const report = buildWrappedReport([first, first,
@@ -197,30 +282,52 @@ test("radar axes use the same linear USD scale and keep missing volume separate 
   assert.deepEqual(axes.map(({ dx, dy }) => [Math.round(dx) || 0, Math.round(dy) || 0]), [[0,-1],[1,0],[0,1],[-1,0]]);
 });
 
+test("the radar replaces the Hyperliquid total with three adjacent markets on the same scale", () => {
+  const axes = volumeAxes(example.projects);
+  assert.equal(axes.length, example.projects.length + 2);
+  assert.deepEqual(axes.slice(3, 6).map(({ id, name, value }) => [id, name, value]), [
+    ["io", "Entropy IO", "$45.3K"], ["entropy", "Hyperliquid native", "$72.6K"],
+    ["xyz", "trade.xyz", "$30.15K"],
+  ]);
+  assert.equal(axes[4].ratio, 72600 / 482300);
+  assert.equal(axes.reduce((sum, row) => sum + Number(row.volume), 0), Number(example.total.volume));
+  const onlyTotals = [{ ...example.projects[3], hyperliquidVolumes: undefined }];
+  assert.deepEqual(volumeAxes(onlyTotals).map(row => row.value), ["$148.05K"]);
+});
+
 test("poster amounts use two decimals for millions and keep small amounts readable", () => {
   assert.deepEqual(["0", "0.002", "85000", "1000000", "1579970", "2540000000"].map(posterVolume),
     ["$0", "<$0.01", "$85,000", "$1.00M", "$1.58M", "$2.54B"]);
 });
 
 test("the wide radar keeps compact amounts clear of every badge, total and footer", () => {
-  for (const height of [2050, 1920]) for (let n = 3; n <= example.projects.length; n++) {
-    const { axes, cx, cy, diameter, radius, tip, labelWidth } = roseLayout(example.projects.slice(0, n), height);
-    const base = axes.filter(axis => Math.abs(cy + axis.dy * radius - tip) < 1e-8);
-    assert.equal(base.length, n % 2 ? 2 : 1);
+  for (const height of [2050, 1440]) for (let n = 3; n <= example.projects.length; n++) {
+    const minY = height === 1440 ? 195 + 120 : 610;
+    const maxY = height === 1440 ? height - 120 : height - 275;
+    const { axes, cx, cy, diameter, radius, labelWidth } = roseLayout(example.projects.slice(0, n), height);
+    if (height === 1440) {
+      const labels = axes.map(axis => axis.labelY);
+      const topGap = Math.min(...labels) - 195;
+      const bottomGap = height - Math.max(...labels);
+      assert.ok(Math.abs(topGap - bottomGap) < 1, "outer amounts should center below the header for " + axes.length + " logos");
+    }
+    const lowest = Math.max(...axes.map(axis => axis.y));
+    const base = axes.filter(axis => Math.abs(axis.y - lowest) < 1e-8);
+    assert.equal(base.length, axes.length % 2 ? 2 : 1);
     assert.ok(Math.abs(base.reduce((sum, axis) => sum + axis.dx, 0)) < 1e-8);
     const distance = Math.hypot(axes[0].x - cx, axes[0].y - cy);
-    const edge = diameter / 2 + 2;
     assert.ok(radius >= 300, "amounts should not shrink the grid");
+    const edge = diameter / 2 + 2;
     for (const [i, { x, y, labelY }] of axes.entries()) {
       assert.ok(Math.abs(Math.hypot(x - cx, y - cy) - distance) < 1e-8);
-      const next = axes[(i + 1) % n];
-      assert.ok(Math.abs(Math.hypot(x - next.x, y - next.y) - 2 * distance * Math.sin(Math.PI / n)) < 1e-8);
+      const next = axes[(i + 1) % axes.length];
+      assert.ok(Math.abs(Math.hypot(x - next.x, y - next.y) - 2 * distance * Math.sin(Math.PI / axes.length)) < 1e-8);
       assert.ok(distance - radius - edge >= 24);
       assert.ok(Math.hypot(x - next.x, y - next.y) > 2 * edge + 32);
       assert.ok(x - edge >= 76 && x + edge <= 1004);
-      assert.ok(y - edge >= 610 * height / 2050 && y + edge <= height - 350);
+      assert.ok(y - edge >= minY && y + edge <= maxY);
       assert.ok(x - labelWidth / 2 >= 76 && x + labelWidth / 2 <= 1004);
-      assert.ok(labelY - 20 >= 610 * height / 2050 && labelY + 20 < height - 275);
+      assert.ok(labelY - 20 >= minY && labelY + 20 < maxY);
       for (const axis of axes) {
         const dx = Math.max(0, Math.abs(axis.x - x) - labelWidth / 2);
         const dy = Math.max(0, Math.abs(axis.y - labelY) - 20);
@@ -702,22 +809,28 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const widths = [];
   let start;
   const fir = "/wrapped/kit/assets/fir.webp";
+  let firBounds;
   const marks = { arcus: "arcus", entropy: "hyperliquid", txflow: "txflow" };
   const posterMark = id => marks[id] ? "/wrapped/kit/assets/" + marks[id] + ".png" : symbol(id);
   const overlays = [];
   const resizes = [];
   const stars = [];
   let dollarTint = "";
+  let pairRule;
   const art = "/wrapped/year-2026.webp";
   let offline = false;
   const ctx = {
     drawImage(image, x, y, width, height) {
+      if (image.src === fir) firBounds = { x, y, width, height };
       if (image.src) logos.push(image.src);
       else if (width !== undefined) resizes.push({ x, y, width, height, sourceWidth: image.width, sourceHeight: image.height });
       else overlays.push([x, y, image.height]);
     },
     save() {}, beginPath() {}, arc(x, y, radius) { dots.push({ x, y, radius }); }, clip() {}, restore() {},
-    fillRect(x, y, w, h) { if (w === h && w < 6) stars.push([x, y, w]); },
+    fillRect(x, y, w, h) {
+      if (w === h && w < 6) stars.push([x, y, w]);
+      if (w === 776 && h === 1.8) pairRule = y;
+    },
     rect() {}, ellipse() {}, roundRect() {}, translate() {}, scale() {}, rotate() {},
     moveTo(x, y) { start = [x, y]; },
     lineTo(x, y) { if (start) strokes.push([...start, x, y]); start = [x, y]; },
@@ -735,11 +848,15 @@ test("the summary PNG shows all project logos and total volume, with optional de
   globalThis.Image = class {
     naturalWidth = 64;
     naturalHeight = 64;
-    async decode() { if (offline && this.src === art) throw Error("Artwork unavailable"); }
+    async decode() {
+      if (this.src === fir) { this.naturalWidth = 1024; this.naturalHeight = 1536; }
+      if (offline && this.src === art) throw Error("Artwork unavailable");
+    }
   };
   globalThis.document = { fonts: { async load() {} }, createElement: () => ({ getContext: () => ctx }) };
   t.after(() => { delete globalThis.Image; delete globalThis.document; });
-  async function draw(report, id, breakdown = false, style = "studio", story = false) {
+  async function draw(report, id, breakdown = false, style = "studio", landscape = false, summaryColor) {
+    firBounds = undefined;
     labels.length = 0;
     logos.length = 0;
     dots.length = 0;
@@ -751,24 +868,75 @@ test("the summary PNG shows all project logos and total volume, with optional de
     resizes.length = 0;
     stars.length = 0;
     dollarTint = "";
-    const card = await renderCard(report, id, WRAPPED_END, { breakdown, style, story });
-    assert.deepEqual([card.width, card.height], [1080, story ? 1920 : 2050]);
-    assert.doesNotMatch(labels.join(" "), /active wallets?|Perp tools|Sample data|Jan 1, 2027|PnL|profit|loss|daily volume|calendar|Jan Feb/i);
+    pairRule = undefined;
+    const card = await renderCard(report, id, WRAPPED_END, { breakdown, style, landscape, summaryColor });
+    const wide = landscape && style === "horizon";
+    assert.deepEqual([card.width, card.height], wide ? [1920, 1440] : [1080, 2050]);
+    if (wide && firBounds) assert.equal(firBounds.width / firBounds.height, 2 / 3);
+    assert.doesNotMatch(labels.join(" "), /active wallets?|Perp tools|Sample data|Favorite|Fav\.|Manual data|Jan 1, 2027|PnL|profit|loss|daily volume|calendar|Jan Feb/i);
     if (style === "horizon") {
       assert.ok(dots.length < 100, "no daily grid");
       assert.equal(labels[0], "PERP Wrapped");
+      assert.match(textPositions.get("PERP Wrapped").font, /600 50px "Wrapped Space Grotesk"/);
       assert.doesNotMatch(labels.join(" "), /\d+\s*\/\s*\d+/);
     }
     return labels.join(" ");
   }
   const scans = [{ wallet: evm, scan: tradingActivity("arcus", [fill("SOL", "123", "4.5")], WRAPPED_END, "complete") }];
   const report = buildWrappedReport(scans, { arcus: 2450.25, bulk: 42, pacifica: 0, entropy: 3 });
+  const partialScans = ["arcus", "txflow", "risex"].map(id => result(evm, id, [day(0, "10")], { status: "partial" }));
+  let adjusted;
+  const env = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "development";
+    adjusted = buildWrappedReport([...scans,
+      { wallet: evm, scan: tradingActivity("entropy", [fill("ETH", "75", "2"), fill("io:NVDA", "25", "0")], WRAPPED_END, "complete") },
+      result(evm, "txflow", [day(0, "10")]),
+    ], {}, wrappedProjects, {}, {}, { arcus: "200", entropy: "40" });
+    const changed = buildWrappedReport(partialScans, {}, wrappedProjects, {}, {}, { arcus: "25" });
+    for (const detail of [false, true]) {
+      for (const id of ["all", "arcus"]) {
+        const card = await draw(changed, id, detail, "horizon");
+        assert.doesNotMatch(card, /partial data/i);
+      }
+      assert.match(await draw(changed, "risex", detail, "horizon"), /partial data/i);
+    }
+    assert.ok(changed.total.partial && changed.projects[0].partial, "scan warnings survive local edits");
+    assert.match(await draw(buildWrappedReport(partialScans), "all", false, "horizon"), /partial data/i);
+    process.env.NODE_ENV = "production";
+    assert.match(await draw(changed, "arcus", false, "horizon"), /partial data/i);
+  } finally {
+    if (env === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = env;
+  }
+  for (const landscape of [false, true]) {
+    const summary = await draw(adjusted, "all", false, "horizon", landscape);
+    assert.match(summary, /TOTAL TRADING VOLUME .*\$250.*\$200 \$10 \$25 \$75 \$0/);
+    assert.match(summary, /HL markets from scan/);
+    assert.doesNotMatch(summary, /\$40|Entropy IO|trade\.xyz/);
+    const partialMarkets = { ...adjusted, projects: adjusted.projects.map(row => ({ ...row, partial: true })) };
+    assert.match(await draw(partialMarkets, "all", false, "horizon", landscape), /\$25 \$75 —/);
+    assert.ok(firBounds.x + firBounds.width * 0.498 > 900);
+    assert.ok(firBounds.y + firBounds.height * 0.028 > textPositions.get("—").y + 24, "tree clears the last bar label");
+    const barBadges = resizes.filter((_, i) => i % 2 === 1);
+    assert.equal(barBadges.length, 5);
+    assert.ok(barBadges.every(badge => badge.width === barBadges[0].width));
+    assert.match(await draw(partialMarkets, "all", true, "horizon", landscape), /Hyperliquid .*\$40/);
+    assert.doesNotMatch(await draw(report, "all", false, "horizon", landscape), /Entropy IO|trade\.xyz|HIP-3/);
+    assert.match(await draw(adjusted, "arcus", false, "horizon", landscape), /TRADING VOLUME \$200 FEES PAID \$4\.50 MOST TRADED SOL/);
+    assert.match(await draw(adjusted, "entropy", false, "horizon", landscape), /\$40 SCANNED VOLUME +\$100.*\$75.*\$25/);
+    assert.match(await draw(adjusted, "entropy", true, "horizon", landscape), /\$40.*Scanned volume \$100.*ETH \$75 75%/);
+    for (const n of [1, 2]) {
+      const few = { ...adjusted, projects: adjusted.projects.slice(0, n) };
+      assert.equal(await draw(few, "all", false, "horizon", landscape), await draw(few, "arcus", false, "horizon", landscape));
+    }
+  }
   for (let count = 3; count <= example.projects.length; count++) {
     const group = { ...example, projects: example.projects.slice(0, count) };
     const cover = await draw(group, "all");
     assert.ok(cover.includes("TOTAL TRADING VOLUME $2,950,000"));
     assert.match(cover, /Total fees paid\s+\$777\.00/);
-    assert.doesNotMatch(cover, /Favorite|points|Fills|AURA/i);
+    assert.doesNotMatch(cover, /Most traded|points|Fills|AURA/i);
     assert.deepEqual(logos, [art, ...group.projects.map(row => symbol(row.id))]);
   }
   assert.match(await draw(report, "all"), /TOTAL TRADING VOLUME \$123/);
@@ -777,7 +945,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
   assert.match(await draw(report, "all"), /2026.*TOTAL TRADING VOLUME \$123/);
   assert.deepEqual(logos, report.projects.map(row => symbol(row.id)));
   assert.equal(await draw(report, "arcus", false, "horizon"),
-    "PERP Wrapped Arcus TRADING VOLUME $123 FEES PAID $4.50 FAVORITE TOKEN SOL");
+    "PERP Wrapped Arcus TRADING VOLUME $123 FEES PAID $4.50 MOST TRADED SOL");
   assert.match(await draw(report, "arcus", true, "horizon"), /TRADING VOLUME Manual points \$123.*Fees paid \$4\.50.*Active day 1/);
   assert.deepEqual(logos, ["/wrapped/kit/assets/arcus.png"]);
   offline = false;
@@ -791,7 +959,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
     assert.ok(card.includes(pointLabel(row).split(" ")[0]));
     assert.ok(card.includes("Manual points"));
     if (row.fills) assert.ok(card.includes("$4.50") && card.includes("SOL"));
-    else assert.doesNotMatch(card, /\$0|Fills|Fees paid|Favorite token/);
+    else assert.doesNotMatch(card, /\$0|Fills|Fees paid|Most traded/);
   }
   const single = buildWrappedReport(scans, { arcus: 2450.25 }, ["arcus"]);
   const pair = { ...example, projects: example.projects.slice(0, 2) };
@@ -803,7 +971,7 @@ test("the summary PNG shows all project logos and total volume, with optional de
   const withoutPoints = buildWrappedReport(scans);
   for (const id of ["arcus", "all"]) {
     const card = await draw(withoutPoints, id, true);
-    assert.match(card, /\$123.*Fees paid.*\$4\.50.*Favorite token.*SOL.*Active days/);
+    assert.match(card, /\$123.*Fees paid.*\$4\.50.*Most traded.*SOL.*Active days/);
   }
   const onlyPoints = buildWrappedReport([], { bulk: 500, entropy: 75, pacifica: 90 });
   assert.match(await draw(onlyPoints, "all"), /75 Entropy points.*500 AURA/);
@@ -819,6 +987,8 @@ test("the summary PNG shows all project logos and total volume, with optional de
       for (const { name, value } of marketRows(row)) {
         const amount = textPositions.get(value);
         const label = textPositions.get(name);
+        assert.match(label.font, /Wrapped Space Grotesk/);
+        assert.match(amount.font, /Wrapped Manrope/);
         assert.equal(amount.align, "center");
         const headingCenter = (label.x - 54 + label.x + ctx.measureText(name).width) / 2;
         assert.ok(Math.abs(amount.x - headingCenter) < 1);
@@ -834,23 +1004,23 @@ test("the summary PNG shows all project logos and total volume, with optional de
     }
     if (row.id === "ondo") {
       assert.equal(mark, "/brand/ondo/symbol.svg");
-      assert.match(poster, /^PERP Wrapped ONDO MANUAL DATA TRADING VOLUME \$150,450 FEES PAID \$32\.50 FAVORITE TOKEN NVDA/);
+      assert.match(poster, /^PERP Wrapped ONDO TRADING VOLUME \$150,450 FEES PAID \$32\.50 MOST TRADED NVDA/);
     }
     assert.equal(overlays.length, 2);
     assert.ok(stars.length > 100);
     assert.ok(dollarTint);
-    for (const label of [volumeTitle, "FEES PAID", "FAVORITE TOKEN"]) {
-      assert.match(textPositions.get(label).font, /39px/);
+    for (const label of [volumeTitle, "FEES PAID", "MOST TRADED"]) {
+      assert.match(textPositions.get(label).font, /600 39px "Wrapped Space Grotesk"/);
     }
     const digits = textPositions.get(posterVolume(row.volume).slice(1));
-    assert.match(digits.font, /235px/);
+    assert.match(digits.font, /700 235px "Wrapped Manrope"/);
     assert.equal(digits.y, 710);
     assert.equal(digits.spacing, "-9.4px");
     assert.equal(textPositions.get(volumeTitle).y, 464);
-    assert.match(textPositions.get(feeLabel(row.feesPaid)).font, /108px/);
-    assert.match(textPositions.get(row.favoriteToken).font, /108px/);
+    assert.match(textPositions.get(feeLabel(row.feesPaid)).font, /700 108px "Wrapped Manrope"/);
+    assert.match(textPositions.get(row.favoriteToken).font, /600 108px "Wrapped Space Grotesk"/);
     if (row.id === "txflow") {
-      assert.match(textPositions.get("TxFlow").font, /100px/);
+      assert.match(textPositions.get("TxFlow").font, /600 100px "Wrapped Space Grotesk"/);
       // TxFlow's middle step spans x=70..137 in the original kit.
       const stepCenter = overlays[1][0] + 104 * 205 / 202;
       assert.ok(Math.abs(stepCenter - 802) < 0.5);
@@ -865,13 +1035,12 @@ test("the summary PNG shows all project logos and total volume, with optional de
     const firstDraw = stars.slice();
     await draw(example, row.id, false, "horizon");
     assert.deepEqual(stars, firstDraw);
-    const [, [markX, top]] = overlays;
     assert.equal(await draw(example, row.id, false, "horizon", true), poster);
-    assert.equal(overlays[1][0], markX);
-    assert.ok(overlays[1][1] < top, "the Stories layout moves the treetop up");
+    assert.ok(firBounds && overlays[1][0] > 1004 && overlays[1][1] < 600, "landscape logo sits above the fir in the right column");
+    assert.ok(textPositions.get("FEES PAID").y === textPositions.get("MOST TRADED").y);
     assert.ok(poster.includes("TRADING VOLUME " + posterVolume(row.volume)));
     assert.ok(poster.includes("FEES PAID " + feeLabel(row.feesPaid)));
-    assert.ok(poster.includes("FAVORITE TOKEN " + row.favoriteToken));
+    assert.ok(poster.includes("MOST TRADED " + row.favoriteToken));
     assert.doesNotMatch(poster, /points|AURA|Fills|Active days|streak|Peak month|Top tokens|Share|%/i);
     const highlight = volumeHighlight(row);
     const print = await draw(example, row.id, true, "horizon");
@@ -891,7 +1060,6 @@ test("the summary PNG shows all project logos and total volume, with optional de
     }
     assert.ok(print.includes(highlight.value + " " + highlight.label));
     if (row.manualTrading) {
-      assert.match(print, /Manual data/);
       assert.doesNotMatch(print, /Fills|Active day|Longest streak|Peak month/);
     } else {
       assert.ok(print.includes("Active days " + row.days));
@@ -899,39 +1067,92 @@ test("the summary PNG shows all project logos and total volume, with optional de
       assert.ok(print.includes("Peak month " + row.peakMonth));
     }
     assert.doesNotMatch(print, /0x[a-f0-9]{40}|traders|rank|scan to open/i);
-    assert.equal(await draw(example, row.id, true, "horizon", true), print);
+    const widePrint = await draw(example, row.id, true, "horizon", true);
+    assert.equal(widePrint, print);
   }
   assert.equal(treeColors.size, supportedWrappedProjects.length);
+  // Changing the length scales the two glyph runs independently of the radar.
+  const measure = t.mock.method(ctx, "measureText", function (value) {
+    const size = parseFloat(this.font.split(" ")[1]);
+    return { width: value.length * size * 0.58, actualBoundingBoxAscent: size * 0.75,
+      actualBoundingBoxDescent: size * (value.includes(",") ? 0.17 : 0.05) };
+  });
+  for (const volume of ["250", "119417", "23014661", "123456789"]) {
+    await draw({ ...example, total: { ...example.total, volume } }, "all", false, "horizon", true);
+    const titleY = textPositions.get("TOTAL TRADING VOLUME").y;
+    assert.match(textPositions.get("TOTAL TRADING VOLUME").font, /Wrapped Space Grotesk/);
+    assert.match(textPositions.get("$777.00").font, /Wrapped Manrope/);
+    const topGap = titleY - 42 * 0.75 - 194.8;
+    const bottomGap = 1440 - (textPositions.get("$777.00").y + 70 * 0.05);
+    assert.ok(Math.abs(topGap - bottomGap) < 0.01, "metrics should center in the space below the header");
+    for (const part of ["$", posterVolume(volume).slice(1)]) {
+      const { y, font } = textPositions.get(part);
+      const center = y - parseFloat(font.split(" ")[1]) * 0.35;
+      assert.ok(Math.abs(center - (titleY + pairRule) / 2) < 0.01, part + " should center between the label and divider");
+    }
+  }
+  measure.mock.restore();
+  const large = { ...example, total: { ...example.total, volume: "16014661" } };
+  for (const landscape of [false, true]) {
+    for (const [name, colors] of Object.entries(summaryThemes)) {
+      const poster = await draw(large, "all", false, "horizon", landscape, name);
+      assert.ok(poster.includes("$16.01M"));
+      assert.ok(!poster.includes("$16,014,661"));
+      assert.match(textPositions.get("16.01M").font, landscape ? /242px/ : /262px/);
+      assert.equal(dollarTint, colors.stops[0]);
+      const details = await draw(large, "all", true, "horizon", landscape, name);
+      assert.ok(details.includes("$16,014,661"));
+      assert.equal(dollarTint, colors.stops[0]);
+      await draw(large, "arcus", false, "horizon", landscape, name);
+      assert.equal(dollarTint, palette.arcus.accent);
+    }
+  }
   for (let n = 3; n <= example.projects.length; n++) {
     const group = { ...example, projects: example.projects.slice(0, n) };
     const cover = await draw(group, "all", false, "horizon");
     const projectMarks = group.projects.map(row => posterMark(row.id));
-    assert.deepEqual(logos, [fir, ...projectMarks]);
-    assert.match(cover, /TOTAL TRADING VOLUME Manual data \$2,950,000/);
-    assert.match(cover, /TOTAL FEES PAID \$777\.00 FAVORITE TOKEN ETH/);
+    const radar = volumeAxes(group.projects);
+    function checkMarkets(card) {
+      assert.deepEqual(logos, [fir, ...radar.map(axis => posterMark(axis.id))]);
+      assert.doesNotMatch(card, /Hyperliquid|Entropy IO|trade\.xyz|HIP-3|\$148\.05K/i);
+      for (const axis of radar) assert.ok(card.includes(axis.value));
+      const treeX = firBounds.x + firBounds.width * 0.498;
+      const tip = firBounds.y + firBounds.height * 0.028;
+      assert.ok(treeX > 900 && treeX < 1040, "fir stays near the right edge of the 1080px chart area");
+      assert.equal(firBounds.width / firBounds.height, 2 / 3);
+      for (const { value } of radar) {
+        const { x, y } = textPositions.get(value);
+        if (x + 80 > treeX) assert.ok(tip > y + 24, "amounts above the fir have room");
+      }
+    }
+    checkMarkets(cover);
+    assert.ok(firBounds.y > 1350 && firBounds.y < 1550, "the portrait fir appears above the footer");
+    assert.match(cover, /TOTAL TRADING VOLUME \$2\.95M/);
+    assert.match(cover, /TOTAL FEES PAID \$777\.00 MOST TRADED ETH/);
     assert.doesNotMatch(cover, /points|Fills|AURA/i);
-    assert.doesNotMatch(cover, /Arcus|TxFlow|RISEx|Hyperliquid|BULK|Pacifica|Lighter|Variational|Omni|Extended|Nado|ONDO/i);
-    for (const row of group.projects) assert.ok(cover.includes(projectValue(row, true)));
+    assert.doesNotMatch(cover, /Arcus|TxFlow|RISEx|BULK|Pacifica|Lighter|Variational|Omni|Extended|Nado|ONDO/i);
     function checkCover(height) {
-      assert.equal(resizes.length, n * 2, "each project badge is downsampled in two passes");
+      assert.equal(resizes.length, radar.length * 2, "each chart badge is downsampled in two passes");
       for (const draw of resizes) {
         assert.equal(draw.sourceWidth, draw.width * 2);
         assert.equal(draw.sourceHeight, draw.height * 2);
         assert.ok(Number.isInteger(draw.x) && Number.isInteger(draw.y));
       }
-      for (const field of ["TOTAL FEES PAID", "FAVORITE TOKEN"]) {
+      for (const field of ["TOTAL FEES PAID", "MOST TRADED"]) {
         assert.ok(textPositions.get(field).y > height - 190);
         assert.match(textPositions.get(field).font, /28px/);
       }
-      assert.equal(dots.length, 2 * n, "only each badge's background and rim are circles");
+      assert.equal(dots.length, 2 * radar.length, "only each badge's background and rim are circles");
       assert.ok(widths.slice(-7, -1).every(width => width < 2), "fine rings and spokes");
       assert.ok(widths.at(-1) < 4, "fine volume outline");
-      const { cx, cy, radius, axes } = roseLayout(group.projects, height);
+      const { cx, cy, radius, axes, diameter } = roseLayout(group.projects, height);
       axes.forEach(({ x, y, value, labelY }, i) => {
         const badge = resizes[2 * i + 1];
+        assert.equal(badge.width, diameter + 4, "all exchange and market logos use the same diameter");
         assert.ok(Math.abs(badge.x + badge.width / 2 - x) <= 0.5);
         assert.ok(Math.abs(badge.y + badge.height / 2 - y) <= 0.5);
         const amount = textPositions.get(value);
+        assert.match(amount.font, /Wrapped Manrope/);
         assert.deepEqual([amount.x, amount.y, amount.align], [x, labelY, "center"]);
       });
       const spokes = strokes.filter(([x, y]) => x === cx && y === cy);
@@ -940,19 +1161,24 @@ test("the summary PNG shows all project logos and total volume, with optional de
     checkCover(2050);
     const details = await draw(group, "all", true, "horizon");
     assert.deepEqual(logos, projectMarks);
-    assert.ok(details.includes("$777.00") && details.includes("ETH"));
+    assert.ok(details.includes("$777.00") && details.includes("Most traded ETH"));
     assert.doesNotMatch(details, /points|AURA/i);
-    assert.equal(await draw(group, "all", false, "horizon", true), cover);
-    checkCover(1920);
-    assert.equal(await draw(group, "all", true, "horizon", true), details);
+    const wide = await draw(group, "all", false, "horizon", true);
+    checkMarkets(wide);
+    assert.match(wide, /TOTAL TRADING VOLUME \$2\.95M TOTAL FEES PAID \$777\.00 MOST TRADED ETH/);
+    assert.ok(firBounds.y > 1050 && firBounds.y < 1220, "the landscape fir starts in the lower right corner");
+    const wideDetails = await draw(group, "all", true, "horizon", true);
+    assert.deepEqual(logos, projectMarks);
+    assert.match(wideDetails, /TOTAL FEES PAID \$777\.00 MOST TRADED ETH FILLS/);
     const badges = resizes.filter((_, i) => i % 2 === 1);
     assert.equal(badges.length, n);
     for (let i = 1; i < badges.length; i++) {
       const prev = badges[i - 1], next = badges[i];
-      assert.ok(next.y - prev.y - prev.height >= 19, "Stories project logos have space for a divider");
+      assert.ok(next.y - prev.y - prev.height >= 19, "landscape project logos have space for a divider");
     }
     for (const row of group.projects) {
       assert.ok(details.includes(projectValue(row)));
+      assert.ok(wideDetails.includes(projectValue(row)));
       assert.ok(!details.includes(pnlLabel(row.realizedPnl)));
     }
   }
@@ -973,14 +1199,14 @@ test("the summary PNG shows all project logos and total volume, with optional de
   assert.match(await draw(mixed, "all", true, "horizon"), /\$123.*\$880/);
   const feePrint = await draw(buildWrappedReport([], {}, ["variational"], { variational: { feesPaid: "22.5", tokens: [] } }), "all", false, "horizon");
   assert.match(feePrint, /FEES PAID.*\$22.50/);
-  assert.doesNotMatch(feePrint, /VOLUME|Fills|Favorite/);
+  assert.doesNotMatch(feePrint, /VOLUME|Fills|Most traded/i);
   const totals = buildWrappedReport([], { extended: 4321 }, supportedWrappedProjects, {
     extended: parseTradingInput("0", [{ token: "", volume: "1234567" }]).value,
   });
   assert.match(await draw(totals, "all", false, "horizon"), /TRADING VOLUME \$1\.23M FEES PAID \$0\.00$/);
   const full = await draw(totals, "all", true, "horizon");
   assert.match(full, /TRADING VOLUME \$1,234,567 FEES PAID \$0\.00 XPOINTS 4,321/);
-  assert.doesNotMatch(full, /Favorite|Fills|Top tokens|Active day/i);
+  assert.doesNotMatch(full, /Most traded|Fills|Top tokens|Active day/i);
   const pnlOnly = buildWrappedReport([], {}, ["extended"], {}, { extended: "-0.25" });
   assert.equal(projectValue(pnlOnly.projects[0]), "—");
   const privatePnl = buildWrappedReport(scans, { arcus: 14, bulk: 44 }, ["arcus", "bulk"], {}, { arcus: "-4753.27", bulk: "6742" });
@@ -991,8 +1217,8 @@ test("the summary PNG shows all project logos and total volume, with optional de
   assert.deepEqual(cardIds(bothWallets), ["arcus"]);
   assert.equal(bothWallets.projects[0].realizedPnl, "525.59");
   assert.deepEqual(bothWallets.projects[0].positionPnl, { best: "842.17", worst: "-316.52" });
-  for (const story of [false, true]) for (const details of [false, true]) {
-    const visible = await draw(bothWallets, "arcus", details, "horizon", story);
+  for (const landscape of [false, true]) for (const details of [false, true]) {
+    const visible = await draw(bothWallets, "arcus", details, "horizon", landscape);
     assert.ok(visible.includes("$330") && visible.includes("$3.30"));
     assert.doesNotMatch(visible, /PnL|Best|Worst|525\.59|842\.17|316\.52/i);
   }
@@ -1019,8 +1245,9 @@ test("sample and report downloads have distinct filenames for the summary and ev
     const name = id === "entropy" ? "hyperliquid" : id;
     assert.equal(cardFilename(id, WRAPPED_END), `perp-wrapped-2026-${name}.png`);
     assert.equal(cardFilename(id, null), `perp-wrapped-2026-sample-${name}.png`);
-    assert.equal(cardFilename(id, WRAPPED_END, true), `perp-wrapped-2026-${name}-story.png`);
-    assert.equal(cardFilename(id, null, true), `perp-wrapped-2026-sample-${name}-story.png`);
+    const wide = { style: "horizon", breakdown: false, landscape: true };
+    assert.equal(cardFilename(id, WRAPPED_END, wide), `perp-wrapped-2026-${name}-4x3.png`);
+    assert.equal(cardFilename(id, null, wide), `perp-wrapped-2026-sample-${name}-4x3.png`);
     filenames.add(cardFilename(id, WRAPPED_END));
     filenames.add(cardFilename(id, null));
   }

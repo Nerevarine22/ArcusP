@@ -5,25 +5,28 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import {
   acceptsWallet, buildWrappedReport, entryNames, manualProjects, parseWallets, projectNames,
   supportedWrappedProjects, wrappedProjects, type CardId, type ManualProject,
-  type ManualTrading, type WalletScan, type WrappedProject, type WrappedReport,
+  type ManualTrading, type VolumeEdits, type WalletScan, type WrappedProject, type WrappedReport,
 } from "@/lib/farm-wrapped";
-import { cardFilename, cardIds, downloadCards, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
+import { cardFilename, cardFormat, cardIds, downloadCards, feeLabel, hasVolume, marketRows, png, pointLabel, projectValue, renderCard, volumeLabel, type CardView } from "./cards";
 import { Icon, ProjectIcon } from "./icons";
-import { cardHeight, cardWidth, posterVolume, storyHeight, tokenRows, volumeHighlight } from "./card-format";
+import { mostTradedLabel, posterVolume, showPartialOnCard, tokenRows, volumeHighlight } from "./card-format";
+import { volumeAxes } from "./volume-rose";
 import { scanWallets } from "./scan";
 import { TradingEditor } from "./trading-editor";
-import { palette } from "./poster-art";
+import { VolumeEditor } from "./volume-editor";
+import { defaultSummaryColor, palette, summaryThemes, type SummaryColor } from "./poster-art";
 import { Snowflake, YearMark } from "./marks";
 import { useSnow, WinterScene } from "./winter";
 import styles from "./wrapped.module.css";
 
-type Result = { report: WrappedReport; scans: WalletScan[]; at: number; selected: WrappedProject[] };
+type Result = { report: WrappedReport; scans: WalletScan[]; at: number; selected: WrappedProject[]; volumes?: VolumeEdits };
 type EditControls = {
   trading: ManualTrading;
   editTrading: (id: ManualProject) => void;
 };
 
 type ViewControls = { view: CardView; setView: (next: CardView) => void };
+const summaryColors = Object.keys(summaryThemes) as SummaryColor[];
 
 function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,23 +56,26 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <h3>Manual entry</h3>
       <p>For Extended, Omni by Variational, Nado and ONDO, enter your 2026 totals without a wallet. Manual entries stay in this tab. You can edit them after generating cards.</p>
       <p>Enter the full volume once or split it by token. Volume and fees count toward the summary. Fills, active days and streaks come from wallet records only.</p>
+      {process.env.NODE_ENV === "development" && <p>After a scan, use the pencil beside a project to set its volume or add to it. The change applies to all wallets combined. Fees, token shares and market amounts use the original scan. Reset to scan restores the original volume. A new scan clears these changes.</p>}
       <h3>Trading activity in 2026</h3>
       <p>Volume is the sum of executed size times price in USD. A fill is one execution, so an order can have several fills. Each UTC day with a fill counts once, even across wallets and projects.</p>
       <p>Arcus covers subaccounts 0–9. Pacifica includes perpetual trades only. A partial card includes only the records we could load.</p>
       <p>Longest streak counts consecutive active days. Peak month is the month with the highest recorded trading volume.</p>
       <p>Reports with three or more projects include a summary card. Each logo shows the project's trading volume. The outer ring marks the largest volume. If a volume is missing, the chart uses bars and a dash for the missing value. Select Breakdown for full amounts.</p>
       <h3>Hyperliquid markets</h3>
-      <p>The Hyperliquid card shows total volume and separate amounts for native perpetuals, Entropy IO (io:) and trade.xyz (xyz:). Each fill counts once, regardless of which app you used. Spot and other deployments are excluded.</p>
+      <p>The summary chart shows separate volumes for native Hyperliquid perpetuals, Entropy IO (io:) and trade.xyz (xyz:). The Hyperliquid card and Breakdown show the combined volume. Each fill counts once. Spot and other deployments are excluded.</p>
       <p>Hyperliquid can limit the available history. On partial cards, a dash means we found no fills for that group in the records we could load.</p>
       <h3>Lighter and Lighter RH</h3>
       <p>Lighter covers Lighter Core. Lighter RH covers Lighter on Robinhood Chain. Select both to check the same address on each exchange. Each scan covers up to 25,000 perpetual orders across the main account and personal subaccounts. Cards with incomplete history show partial data.</p>
-      <h3>Fees and favorite tokens</h3>
+      <h3>Fees and most traded tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded.</p>
-      <p>Breakdown shows up to three tokens ranked by USD volume across the selected wallets. The first is your favorite. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>
+      <p>Most traded is the token with the highest USD volume across the selected wallets. Breakdown shows up to three tokens ranked by volume. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>
       <p>In Breakdown the highlighted percentage shows the leading token's share of volume. On Hyperliquid, a larger market group can take its place. Partial cards use only the records loaded.</p>
       <h3>Downloads</h3>
-      <p>Download PNG saves the current card. For multiple projects, you can download all cards in a ZIP. Choose 9:16 for Stories (1080 × 1920). The default size is 1080 × 2050.</p>
-      <p>Breakdown adds detailed statistics and full dollar amounts for volumes of $1 million or more. Both settings apply to the preview and downloads.</p>
+      <p>Download PNG saves the current card. For multiple projects, you can download all cards in a ZIP.</p>
+      <p>Choose 4:3 for landscape cards (1920 × 1440). Select it again to return to portrait (1080 × 2050).</p>
+      <p>Choose a color below the summary card to change its background, chart and tree. Individual cards keep their exchange colors.</p>
+      <p>Breakdown adds detailed statistics and full dollar amounts for volumes of $1 million or more. These settings apply to the preview and downloads.</p>
     </dialog>
   </header>;
 }
@@ -154,7 +160,7 @@ function WalletForm({ onResult, controls }: { onResult: (result: Result) => void
 
   return <form onSubmit={submit} className={styles.form}>
     <h1>Perp Wrapped <YearMark /></h1>
-    <p className={styles.intro}>Create cards with your trading volume, fees and favorite token.</p>
+    <p className={styles.intro}>Create cards with your trading volume, fees and most traded token.</p>
     <div className={styles.legend}>
       <label htmlFor="wallets"><Icon name="wallet" />Wallet addresses</label>
       {wallets.length > 0 && <span className={styles.count}>{wallets.length}</span>}
@@ -233,10 +239,12 @@ function WinterCover() {
   </div>;
 }
 
-function CardList({ result, current, select, edit, controls, view }: {
+function CardList({ result, current, select, edit, controls, view, applyVolumes }: {
   result: Result; current: CardId; select: (id: CardId) => void; edit: () => void; controls: EditControls; view: CardView;
+  applyVolumes: (volumes: VolumeEdits) => void;
 }) {
   const { report, scans, at } = result;
+  const [editing, setEditing] = useState<WrappedProject | null>(null);
   const summaryValue = hasVolume(report.total) ? volumeLabel(report.total.volume) : "Summary";
   const { busy, message, saveAll, reset } = useCardArchive(report, at, view);
   const cards = cardIds(report);
@@ -255,22 +263,58 @@ function CardList({ result, current, select, edit, controls, view }: {
         const scansForId = scans.filter(row => row.scan.project === id);
         const missing = scansForId.some(row => row.scan.status !== "complete");
         const partial = id === "all" ? report.total.partial : project?.partial;
-        return <button key={id} type="button" aria-pressed={current === id} disabled={id !== "all" && !project} onClick={() => select(id)}>
-          {id === "all" ? <span className={styles.allIcon}><Icon name="stack" /></span> : <ProjectIcon id={id} />}
-          {projectNames[id]}
-          {partial && <small>Partial</small>}
-          <span>{id === "all" ? summaryValue : project ? projectValue(project) : missing ? "Unavailable" : "No activity"}
-            {project && hasVolume(project) && pointLabel(project) && <strong>{pointLabel(project)}</strong>}
-          </span>
-          {(project || id === "all") && <Icon name="next" size={16} />}
-        </button>;
+        const edited = process.env.NODE_ENV === "development" && project?.scannedVolume !== undefined;
+        const manualId = !scansForId.length && manualProjects.find(key => key === id && controls.trading[key]);
+        return <div className={styles.resultRow} key={id}>
+          <button type="button" aria-pressed={current === id} disabled={id !== "all" && !project} onClick={() => select(id)}>
+            {id === "all" ? <span className={styles.allIcon}><Icon name="stack" /></span> : <ProjectIcon id={id} />}
+            <span className={styles.resultName}>{projectNames[id]}{partial && <small>Partial</small>}</span>
+            <span>{id === "all" ? summaryValue : project ? projectValue(project) : missing ? "Unavailable" : "No activity"}
+              {edited && <strong>Edited</strong>}
+              {project && hasVolume(project) && pointLabel(project) && <strong>{pointLabel(project)}</strong>}
+            </span>
+            {(project || id === "all") && <Icon name="next" size={16} />}
+          </button>
+          {process.env.NODE_ENV === "development" && id !== "all" && (scansForId.length > 0 || manualId) &&
+            <button type="button" className={styles.volumeEdit} data-edited={edited} disabled={busy}
+              aria-haspopup="dialog" aria-label={"Edit " + projectNames[id] + " volume"} title="Edit volume"
+              onClick={() => {
+                reset();
+                if (manualId) controls.editTrading(manualId);
+                else setEditing(id);
+              }}><Icon name="edit" size={16} /></button>}
+        </div>;
       })}
     </div>
-    {report.total.partial && <p className={styles.warning}>Some records, fees or tickers are missing. Totals and favorites use available data.</p>}
+    {report.total.partial && <p className={styles.warning}>Some records, fees or tickers are missing. Totals and token rankings use available data.</p>}
     {cards.length > 1 && <button type="button" className={styles.primary} disabled={busy} onClick={saveAll}>
       <Icon name="download" />{busy ? "Preparing cards…" : "Download all cards (.zip)"}
     </button>}
     <div role="status" className={styles.feedback}>{message}</div>
+    {process.env.NODE_ENV === "development" && editing && <VolumeEditor id={editing} project={report.projects.find(project => project.id === editing)}
+      total={report.total.volume} close={() => setEditing(null)}
+      apply={value => {
+        const volumes = { ...result.volumes };
+        if (value === undefined) delete volumes[editing];
+        else volumes[editing] = value;
+        applyVolumes(volumes);
+      }} />}
+  </div>;
+}
+
+function SummaryColors({ view, setView }: ViewControls) {
+  const current = view.summaryColor ?? defaultSummaryColor;
+  return <div className={styles.summaryColors} role="radiogroup" aria-label="Summary card color"
+    onKeyDown={event => event.stopPropagation()}>
+    {summaryColors.map(name => {
+      const { stops, lights } = summaryThemes[name];
+      return <label key={name} title={name}>
+        <input type="radio" name="summary-color" aria-label={name} checked={name === current}
+          onChange={() => setView({ ...view, summaryColor: name })}
+          style={{ background: `linear-gradient(135deg, ${stops[0]} 10%, ${lights[1]} 60%, ${lights[2]})` }} />
+        {name === current && <Icon name="check" size={14} />}
+      </label>;
+    })}
   </div>;
 }
 
@@ -278,13 +322,15 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   result: Result; current: CardId; select: (id: CardId) => void;
 }) {
   const { report, at } = result;
-  const height = view.story ? storyHeight : cardHeight;
+  const format = cardFormat(view);
+  const { width, height } = format;
+  const landscape = width > height;
   const ids = cardIds(report);
   const index = ids.indexOf(current);
   const [rendered, setRendered] = useState<{ blob: Blob; url: string; id: CardId; report: WrappedReport; view: CardView } | null>(null);
   const image = rendered?.id === current && rendered.report === report && rendered.view === view ? rendered : null;
-  // Keep the preceding card visible while the next PNG renders, never across reports.
-  const visible = rendered?.report === report && !!rendered.view.story === !!view.story ? rendered : null;
+  // Keep the preceding card visible only when it fits the new preview.
+  const visible = rendered?.report === report && cardFormat(rendered.view) === format ? rendered : null;
   const [error, setError] = useState(false);
   const [copyState, setCopyState] = useState("");
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -311,7 +357,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     } catch { setCopyState("Use PNG download"); }
   }
   const next = (change: number) => select(ids[(index + change + ids.length) % ids.length]);
-  const pngLink = <a href={image?.url} download={cardFilename(current, at, view.story)} aria-disabled={!image}
+  const pngLink = <a href={image?.url} download={cardFilename(current, at, view)} aria-disabled={!image}
     onClick={event => event.stopPropagation()}><Icon name="download" />Download PNG</a>;
   const currentProject = report.projects.find(row => row.id === current);
   const summary = currentProject ?? report.total;
@@ -320,20 +366,21 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
   const showPoints = view.breakdown || !canToggle;
   const highlight = view.breakdown && currentProject && volumeHighlight(currentProject);
   const description = (cover ? [
-    "All projects", summary.partial && "partial data",
-    volumeLabel(summary.volume) + " total trading volume",
+    "All projects", showPartialOnCard(summary) && "partial data",
+    posterVolume(summary.volume) + " total trading volume",
     summary.feesPaid === null ? "Total fees unavailable" : feeLabel(summary.feesPaid) + " total fees paid",
-    summary.favoriteToken && "Favorite token " + summary.favoriteToken,
-    report.projects.map(row => projectNames[row.id] + " " + (hasVolume(row) ? volumeLabel(row.volume, true) : "volume unavailable")).join(", "),
-    summary.manualTrading && "manual data",
+    summary.favoriteToken && mostTradedLabel + " " + summary.favoriteToken,
+    volumeAxes(report.projects).map(axis => axis.name + " " + (axis.volume === null ? "volume unavailable" : axis.value)).join(", "),
+    report.projects.some(row => row.hyperliquidVolumes && row.scannedVolume !== undefined) && "Hyperliquid markets from scan",
   ] : [
-    projectNames[current], summary.partial && "partial data",
+    projectNames[current], showPartialOnCard(summary) && "partial data",
     canToggle && (view.breakdown ? volumeLabel(summary.volume) : posterVolume(summary.volume)) + " trading volume",
+    summary.scannedVolume !== undefined && (view.breakdown || currentProject?.hyperliquidVolumes)
+      && volumeLabel(summary.scannedVolume) + " scanned volume",
     highlight && highlight.value + " " + highlight.label,
-    ...marketRows(currentProject)
-      .map(row => row.name + " " + (row.value === "—" ? "no data" : row.value)),
+    ...marketRows(currentProject).map(row => row.name + " " + (row.value === "—" ? "no data" : row.value)),
     summary.feesPaid !== null && feeLabel(summary.feesPaid) + " fees paid",
-    summary.favoriteToken && "Favorite token " + summary.favoriteToken,
+    summary.favoriteToken && mostTradedLabel + " " + summary.favoriteToken,
     ...(view.breakdown && currentProject
       ? tokenRows(summary).map(row => row.token + " " + row.value + " (" + row.percentage + ")") : []),
     view.breakdown && summary.fills && summary.fills + " fills on " + summary.days + " days",
@@ -344,10 +391,10 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
         row.feesPaid !== null && feeLabel(row.feesPaid) + " fees",
         row.favoriteToken].filter(Boolean).join(" ")
     ).join(", "),
-    summary.manualTrading && "manual data",
   ]).filter(Boolean).join(", ");
 
-  return <section id="wrapped-preview" className={styles.deck} data-story={view.story}
+  return <section id="wrapped-preview" className={styles.deck} data-landscape={landscape}
+    style={{ "--card-width": width, "--card-height": height } as CSSProperties}
     aria-label="Your cards"
     onKeyDown={event => {
       if (ids.length < 2 || preview.current?.open || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -356,7 +403,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
         next(event.key === "ArrowLeft" ? -1 : 1);
       }
     }}>
-    <div className={styles.stack} data-project={current} style={{ aspectRatio: cardWidth + " / " + height }}
+    <div className={styles.stack} data-project={current} style={{ aspectRatio: width + " / " + height }}
       onTouchStart={event => {
         const finger = event.touches[0];
         touch.current = ids.length > 1 && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
@@ -371,7 +418,7 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
       }}>
       <div className={styles.card} aria-live="polite" aria-busy={!image && !error}>
         {error ? <p role="alert">Could not render this card. Reload the page to try again.</p>
-          : visible ? <img key={visible.url} src={visible.url} width={cardWidth} height={height} alt={image ? description : ""} />
+          : visible ? <img key={visible.url} src={visible.url} width={width} height={height} alt={image ? description : ""} />
             : <span className={styles.loader} aria-label="Rendering card" />}
       </div>
     </div>
@@ -388,9 +435,9 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
       <div className={styles.cardTools} role="group" aria-label="Card preview controls">
         {canToggle && <button type="button" aria-pressed={view.breakdown} title="Show detailed statistics in the preview and downloads"
           onClick={() => setView({ ...view, breakdown: !view.breakdown })}><Icon name="grid" size={16} />Breakdown</button>}
-        <button type="button" aria-label="9:16 Stories" aria-pressed={!!view.story}
-          title={view.story ? "Use the default size (1080 × 2050)" : "Use the Stories size (1080 × 1920)"}
-          onClick={() => setView({ ...view, story: !view.story })}>9:16</button>
+        <button type="button" aria-label="4:3 landscape cards" aria-pressed={landscape}
+          title={landscape ? "Use portrait for all cards (1080 × 2050)" : "Use 4:3 for all cards (1920 × 1440)"}
+          onClick={() => setView({ ...view, landscape: !landscape })}>4:3</button>
         <button type="button" aria-label="Enlarge card" title="Enlarge card" disabled={!image}
           onClick={() => preview.current?.showModal()}><Icon name="expand" size={18} /></button>
       </div>
@@ -398,10 +445,11 @@ function Deck({ result, current, select, view, setView }: ViewControls & {
     <dialog ref={preview} className={styles.largeCard} aria-label="Card preview" data-lenis-prevent=""
       onClick={() => preview.current?.close()}>
       <button type="button" aria-label="Close preview"><Icon name="close" /></button>
-      {image && <img src={image.url} width={cardWidth} height={height} alt={description} />}
+      {image && <img src={image.url} width={width} height={height} alt={description} />}
       {pngLink}
     </dialog>
     <div className={styles.actions}>
+      {current === "all" && <SummaryColors view={view} setView={setView} />}
       {pngLink}
       <button type="button" disabled={!image} onClick={copy}><Icon name="copy" />{copyState || "Copy image"}</button>
     </div>
@@ -421,14 +469,17 @@ export default function PerpWrapped() {
     if (hasResult) showMobilePreview();
   }, [hasResult]);
 
-  function applyTrading(entries: ManualTrading) {
-    setTrading(entries);
+  function updateReport(entries: ManualTrading, volumes: VolumeEdits = {}) {
     if (!result) return;
-    const report = buildWrappedReport(result.scans, {}, result.selected, entries);
+    const report = buildWrappedReport(result.scans, {}, result.selected, entries, {}, volumes);
     if (!report.projects.length) return changeResult(null);
     const ids = cardIds(report);
     if (!ids.includes(current)) select(ids[0]);
-    setResult({ ...result, report });
+    setResult({ ...result, report, volumes });
+  }
+  function applyTrading(entries: ManualTrading) {
+    setTrading(entries);
+    updateReport(entries, result?.volumes);
   }
   function changeResult(next: Result | null) {
     select(next ? cardIds(next.report)[0] : "all");
@@ -439,7 +490,8 @@ export default function PerpWrapped() {
     select(id);
     showMobilePreview();
   }
-  const { accent, base, glow } = palette[current];
+  const { accent, base, glow } = result && current === "all"
+    ? summaryThemes[view.summaryColor ?? defaultSummaryColor] : palette[current];
   const theme = { "--accent": accent, "--night": base, "--glow": glow } as CSSProperties;
   return <div className={styles.page} style={theme}>
     <WinterScene snow={snow} />
@@ -447,7 +499,8 @@ export default function PerpWrapped() {
     <main className={styles.main}>
       <div className={styles.controls}>
         <div hidden={!!result}><WalletForm onResult={changeResult} controls={controls} /></div>
-        {result && <CardList result={result} current={current} select={pickCard} edit={() => changeResult(null)} controls={controls} view={view} />}
+        {result && <CardList result={result} current={current} select={pickCard} edit={() => changeResult(null)}
+          controls={controls} view={view} applyVolumes={volumes => updateReport(trading, volumes)} />}
       </div>
       {result ? <Deck result={result} current={current} select={select} view={view} setView={setView} /> : <WinterCover />}
     </main>

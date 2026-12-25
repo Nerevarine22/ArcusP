@@ -43,6 +43,21 @@ export function hyperliquidGroup(coin: unknown) {
 
 export type ManualPoints = Partial<Record<WrappedProject, number>>;
 export type ManualPnl = Partial<Record<WrappedProject, string>>;
+// One absolute USD amount per scanned project, across all its wallets.
+export type VolumeEdits = Partial<Record<WrappedProject, string>>;
+
+export function editedVolume(input: string, current = "0") {
+  let value = input.trim().replace(/^\$\s*/, "");
+  // Accept the card's USD formatting as well as ungrouped decimal commas.
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(value)) value = value.replaceAll(",", "");
+  if (/^\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(value)) value = value.replace(/\s/g, "");
+  value = value.replace(",", ".");
+  if (!/^(?:\d{1,15}(?:\.\d{1,18})?|\.\d{1,18})$/.test(value)) return null;
+  const amount = txAtoms(value.startsWith(".") ? "0" + value : value);
+  const total = txAtoms(current) + amount;
+  if (total >= txAtoms("1000000000000000")) return null;
+  return txUsd(total);
+}
 
 export function pointUnit(id: WrappedProject) {
   if (id === "entropy") return "Entropy points";
@@ -204,6 +219,7 @@ export function tradingActivity(
 
 export type WrappedStats = {
   volume: string;
+  scannedVolume?: string;
   feesPaid: string | null;
   favoriteToken: string | null;
   topTokens: TokenVolume[];
@@ -279,7 +295,7 @@ function combinedHyperliquidVolumes(scans: WrappedScan[]) {
 
 export function buildWrappedReport(
   results: WalletScan[], points: ManualPoints = {}, selected: readonly WrappedProject[] = wrappedProjects,
-  trading: ManualTrading = {}, pnl: ManualPnl = {},
+  trading: ManualTrading = {}, pnl: ManualPnl = {}, volumes: VolumeEdits = {},
 ): WrappedReport {
   const active = new Set<string>();
   const scans: WrappedScan[] = [];
@@ -297,10 +313,23 @@ export function buildWrappedReport(
     const manualPoints = points[id];
     const extra = isManualProject(id) && !byWallet.size ? trading[id] : undefined;
     if (extra) manual.push(extra);
-    if (!participants.length && manualPoints === undefined && pnl[id] === undefined && !extra) continue;
+    // Only the local development editor may override a scan, even when
+    // rebuilding a report after a separate manual entry was changed.
+    const volume = process.env.NODE_ENV === "development" && byWallet.size && volumes[id] !== undefined
+      ? editedVolume(volumes[id]) : null;
+    const hasVolumeEntry = volume !== null && volume !== "0";
+    if (!participants.length && manualPoints === undefined && pnl[id] === undefined && !extra && !hasVolumeEntry) continue;
     for (const [wallet] of participants) active.add(wallet);
     const rewards = projectScans.flatMap(scan => scan.points === undefined ? [] : [scan.points]);
     const stats = summarize(projectScans, participants.length, extra ? [extra] : []);
+    // Keep the original fills, fees, token and market amounts intact. The
+    // detailed breakdown still uses the scan as its basis for percentages.
+    if (volume !== null && volume !== stats.volume) {
+      stats.scannedVolume = stats.volume;
+      stats.volume = volume;
+      stats.manualTrading = true;
+      if (!stats.fills) stats.partial = true;
+    }
     const traded = projectScans.filter(scan => scan.days.length);
     const positionPnl = !stats.partial && combinedPositionPnl(traded.map(scan => scan.positionPnl));
     // A missing wallet or an unknown fill must never turn into a zero or a misleading net result.
@@ -314,5 +343,11 @@ export function buildWrappedReport(
       points: rewards.length ? Number(rewards.reduce((a, b) => a + b, 0).toPrecision(15)) : undefined,
     });
   }
-  return { total: summarize(scans, active.size, manual), projects };
+  const total = summarize(scans, active.size, manual);
+  if (process.env.NODE_ENV === "development" && projects.some(project => project.scannedVolume !== undefined)) {
+    total.volume = txUsd(projects.reduce((sum, project) => sum + txAtoms(project.volume), BigInt(0)));
+    total.manualTrading = true;
+    total.partial ||= projects.some(project => project.partial);
+  }
+  return { total, projects };
 }

@@ -1,5 +1,5 @@
 import { projectNames, type CardId, type ProjectStats, type WrappedStats } from "@/lib/farm-wrapped";
-import { type Logo, breakdownColumns, cardHeight, cardTitle, feeLabel, hasVolume, marketRows, pointLabel, volumeLabel } from "./card-format";
+import { type Logo, breakdownColumns, cardHeight, cardTitle, feeLabel, hasVolume, marketRows, mostTradedLabel, pointLabel, volumeLabel } from "./card-format";
 
 // Each project has its own light, shadow and curve profile. All artwork is
 // deterministic so a second render for the ZIP matches the preview.
@@ -151,7 +151,7 @@ export function drawStudio(
       text(volume ? "Total trading volume" : "Total fees paid", 66, 190, 40, muted, 860, "left", 500);
       hero(volume ? volumeLabel(stats.volume) : feeLabel(stats.feesPaid), 306, 143);
       const metrics = [
-        ...(volume ? [["Fees paid", feeLabel(stats.feesPaid)], ["Favorite token", stats.favoriteToken || "—"]] : []),
+        ...(volume ? [["Fees paid", feeLabel(stats.feesPaid)], [mostTradedLabel, stats.favoriteToken || "—"]] : []),
         ...(stats.fills ? [["Fills", integer.format(stats.fills)], ["Active days", String(stats.days)]] : []),
       ];
       const w = 970 / Math.max(1, metrics.length);
@@ -214,7 +214,7 @@ export function drawStudio(
       marketRows(project).forEach(({ name, value }, index) => metric(name, value, 66 + index * 320, 1252, 50, 290, accent));
       const y = stats.fills ? 1504 : 1670;
       metric("Fees paid", feeLabel(stats.feesPaid), 66, y, 60, 450);
-      metric("Favorite token", stats.favoriteToken || "—", 555, y, 60, 459, accent);
+      metric(mostTradedLabel, stats.favoriteToken || "—", 555, y, 60, 459, accent);
       if (stats.fills) {
         rule(1695);
         metric("Fills", integer.format(stats.fills), 66, 1810, 52, 188);

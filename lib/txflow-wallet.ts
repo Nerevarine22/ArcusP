@@ -126,7 +126,7 @@ export function parseTxflowWalletSettings(raw: string | null): TxflowWalletSetti
 }
 export type TxFill = { key: string; market: string; instrument: string; side: "BUY" | "SELL"; size: string; startPosition: string | null; sequence: string; marginMode: string; time: number; notional: string; fee: string; feeToken: string; closedPnl: string; role: "Maker" | "Taker" | "Unknown" };
 export type TxFunding = { key: string; time: number; market: string; amount: string };
-export type TxScan<T> = { rows: T[]; pages: number; status: "complete" | "partial" | "unavailable"; warnings: string[] };
+export type TxScan<T> = { rows: T[]; pages: number; status: "complete" | "partial" | "unavailable"; warnings: string[]; resumeThrough?: number };
 export type TxRoleFees = { paid: string; rebates: string; net: string };
 export type TxSummary = { fills: number; volume: string; feesPaid: string; rebates: string; netFees: string; closedPnl: string; makerVolume: string; takerVolume: string; unknownRoleVolume: string;
   feesByRole: Record<"maker" | "taker" | "unknown", TxRoleFees>; excludedFeeTokens: string[] };
@@ -238,7 +238,15 @@ export async function collectTxHistory<T extends { key: string; time: number }>(
   const finish = (status: TxScan<T>["status"], warning?: string): TxScan<T> => ({ rows, pages, status, warnings: warning ? [warning] : [] });
   try {
     while (pages < options.maxPages) {
-      const page = unwrapTxflow(await fetchPage(offset, endTimeMs)); pages++;
+      let response;
+      try { response = await fetchPage(offset, endTimeMs); }
+      catch (error) {
+        if (options.windowLimit && newestFirst && oldest < options.to) {
+          return { ...finish("partial", "History request interrupted."), resumeThrough: oldest };
+        }
+        throw error;
+      }
+      const page = unwrapTxflow(response); pages++;
       if (!Array.isArray(page.data) || page.data.length > options.limit || typeof page.hasMore !== "boolean") throw new Error("Unexpected paged TxFlow history response.");
       if (page.total !== undefined) {
         const total = Number(page.total);
@@ -280,7 +288,8 @@ export async function collectTxHistory<T extends { key: string; time: number }>(
       if (!added) return finish("partial", "TxFlow history pagination stopped advancing at a shared timestamp. Full history could not be verified.");
       offset += page.data.length;
     }
-    return finish("partial", "History scan limit reached. Choose a shorter period.");
+    return { ...finish("partial", "History scan limit reached. Choose a shorter period."),
+      ...(options.windowLimit && newestFirst && oldest < options.to && { resumeThrough: oldest }) };
   } catch (error) { return finish(rows.length ? "partial" : "unavailable", error instanceof Error ? error.message : "Could not load TxFlow history."); }
 }
 

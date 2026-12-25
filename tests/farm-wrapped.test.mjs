@@ -20,6 +20,7 @@ const { gif } = await import("../app/wrapped/gif.ts");
 const { readWrapped } = await import("../lib/farm-wrapped-source.ts");
 const { collectTxHistory } = await import("../lib/txflow-wallet.ts");
 const { scanWallets } = await import("../app/wrapped/scan.ts");
+const { mergeBatches, continuing, validCursor } = await import("../lib/wrapped-batches.ts");
 const { POST } = await import("../app/api/wrapped/route.ts");
 const evm = "0x" + "a".repeat(40), other = "0x" + "1".repeat(40);
 const solana = "GCymMCdrcxffEnUdUwzaxjAYXHduvrnoPg4o4XBzkqur";
@@ -724,6 +725,48 @@ test("Lighter distinguishes absent accounts, failed lookups, malformed orders an
     assert.equal(scan.status, "partial");
     assert.deepEqual(scan.days, [day(0, "100.25")]);
   }
+});
+
+test("RH combines archived perps with live fills only from the next UTC day", async t => {
+  const { archivedRH } = await import("../lib/lighter-rh-history.ts");
+  const archive = await archivedRH("55506", WRAPPED_END - 1);
+  assert.deepEqual(archive.scan.days.find(row => row.day === 354), day(354, "2790697.106113", 6666));
+  assert.ok(archive.scan.tokens.every(row => !row.token.includes("/")));
+  assert.equal(await archivedRH("55506", archive.from - 2), null);
+  const account_index = 55506;
+  const start = archive.from;
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/accountsByL1Address")) return Response.json({ code: 200, sub_accounts: [lighterAccount(account_index)] });
+    seen.push(searchParams.get("start_timestamp"));
+    const order = (id, time) => lighterOrder(id, { account_index, first_timestamp: time, last_timestamp: time });
+    return Response.json({ code: 200, trades: [order("1", start - 1), order("2", start), order("2", start)] });
+  });
+  const s = await readWrapped("lighter-rh", evm, new AbortController().signal, WRAPPED_END);
+  if (start === WRAPPED_END) {
+    assert.deepEqual(seen, []);
+    return;
+  }
+  assert.deepEqual(seen, [String(start)]);
+  assert.equal(s.status, "complete");
+  assert.deepEqual(s.days.slice(0, -1), archive.scan.days);
+  assert.deepEqual(s.days.at(-1), day((start - WRAPPED_START) / 86400000, "100.25"));
+  assert.equal(s.feesPaid, "0.004208");
+});
+
+test("Lighter preserves in-year order totals when midnight details run out and flags the uncertain daily split", async t => {
+  const order = lighterOrder("900", { first_timestamp: WRAPPED_START + 10, last_timestamp: WRAPPED_START + 86400000,
+    last_trade_id: "901", fill_count: 2 });
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.includes("accountsByL1Address")) return Response.json({ code: 200, sub_accounts: [lighterAccount(17)] });
+    if (url.includes("aggregatedTrades")) return Response.json({ code: 200, trades: [order] });
+    return Response.json({ code: 200, trades: [] });
+  });
+  const scan = await readWrapped("lighter", evm, new AbortController().signal, WRAPPED_END);
+  assert.equal(scan.status, "partial");
+  assert.deepEqual(scan.days, [day(0, "100.25", 2)]);
+  assert.equal(scan.feesPaid, "0.004208");
 });
 
 const pacificaFill = (history_id, extra = {}) => ({
@@ -1540,6 +1583,158 @@ test("nine distinct wallets can require 53 project checks", async t => {
     (done, total) => progress.push([done, total]));
   assert.equal(new Set(scans.map(({ wallet, scan }) => wallet + ":" + scan.project)).size, 53);
   assert.deepEqual(progress, Array.from({ length: 54 }, (_, i) => [i, 53]));
+});
+
+test("Arcus hands off the full tied microsecond, then continues across subaccounts", async t => {
+  const end = WRAPPED_START + 1000;
+  const edge = end * 1000 - 500;
+  const trade = (id, micros) => ({ tradeId: String(id), createdAt: String(micros), marketDisplayName: "BTC-USD",
+    role: "TAKER", side: "BUY", size: "0.3", price: "2", fee: "0.0001" });
+  const tied = [trade("999", edge), trade("1000", edge)];
+  let limited = false;
+  t.mock.method(globalThis, "fetch", async url => {
+    const params = new URL(url).searchParams;
+    const index = Number(params.get("accountIndex"));
+    if (index > 0) return Response.json({ fills: index === 2 ? [trade("1000", edge)] : [] });
+    if (+params.get("to") === edge) {
+      if (!limited) { limited = true; return new Response(null, { status: 429, headers: { "Retry-After": "22" } }); }
+      return Response.json({ fills: [...tied, trade("1001", edge - 1)] });
+    }
+    return Response.json({ fills: [...Array.from({ length: 998 }, (_, i) => trade(i, edge + 1)), ...tied] });
+  });
+  const signal = new AbortController().signal;
+  const first = await readWrapped("arcus", evm, signal, end);
+  assert.equal(first.retryAfter, 22);
+  assert.deepEqual(first.next, { account: 0, edge, asOf: end, gaps: undefined });
+  assert.equal(first.status, "partial");
+  assert.deepEqual(first.days, [day(0, "598.8", 998)]);
+  const tail = await readWrapped("arcus", evm, signal, end + 7000, first.next);
+  const full = mergeBatches([first, tail]);
+  assert.equal(full.status, "complete");
+  assert.deepEqual(full.days, [day(0, "601.2", 1002)]);
+  assert.equal(full.feesPaid, "0.1002");
+  assert.deepEqual(full.tokens, [{ token: "BTC", volume: "601.2" }]);
+});
+
+test("Arcus retries a throttled gap check without counting the main page twice", async t => {
+  const end = Date.UTC(2026, 9, 20);
+  const trade = (createdAt, tradeId) => ({ tradeId, createdAt, marketDisplayName: "ETH-USD", role: "MAKER",
+    side: "SELL", size: "1", price: "5", fee: "0" });
+  let limited = false, main = 0;
+  t.mock.method(globalThis, "fetch", async url => {
+    const p = new URL(url).searchParams;
+    if (p.get("accountIndex") !== "0") return Response.json({ fills: [] });
+    if (+p.get("from") === WRAPPED_START * 1000) {
+      main++;
+      return Response.json({ fills: [trade(end * 1000, "7")] });
+    }
+    if (!limited) { limited = true; return new Response(null, { status: 429 }); }
+    return Response.json({ fills: [trade(+p.get("from"), p.get("from"))] });
+  });
+  const signal = new AbortController().signal;
+  const first = await readWrapped("arcus", evm, signal, end);
+  assert.deepEqual(first.next.gaps, [2, 1]);
+  assert.ok(validCursor("arcus", first.next, end));
+  const tail = await readWrapped("arcus", evm, signal, end, first.next);
+  const scan = mergeBatches([first, tail]);
+  assert.equal(main, 1);
+  assert.equal(scan.status, "complete");
+  assert.equal(scan.days.length, 3);
+  assert.equal(scan.tokens[0].volume, "15");
+});
+
+test("TxFlow resumes older 2,000-row windows without recounting the edge", async t => {
+  const end = WRAPPED_START + 40000;
+  const trade = i => ({ instrumentId: "1", tid: String(i), oid: "3", coin: "BTC", time: end - i,
+    feeToken: "USDC", sz: "1", px: "10", side: "B", fee: "0.02", closedPnl: "0" });
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    const { endTimeMs, limit } = JSON.parse(init.body);
+    const start = end - endTimeMs;
+    const data = Array.from({ length: Math.min(limit, 19000 - start) }, (_, i) => trade(start + i));
+    return Response.json({ code: 0, data: { data, hasMore: false, total: data.length } });
+  });
+  const signal = new AbortController().signal;
+  const first = await readWrapped("txflow", evm, signal, end);
+  assert.ok(first.next);
+  const second = await readWrapped("txflow", evm, signal, end, first.next);
+  const scan = mergeBatches([first, second]);
+  assert.equal(scan.status, "complete");
+  assert.deepEqual(scan.days, [day(0, "190000", 19000)]);
+  assert.equal(scan.feesPaid, "380");
+});
+
+test("Hyperliquid continues after eight full pages even if a boundary belongs to a different DEX", async t => {
+  const end = WRAPPED_START + 30000;
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    const start = JSON.parse(init.body).startTime - WRAPPED_START;
+    return Response.json(Array.from({ length: Math.min(2000, 16500 - start) }, (_, i) => {
+      const id = start + i;
+      return hlFill(id === 15992 ? "other:SOL" : id === 16499 ? "io:NVDA" : "xyz:GOLD", id, "2", { time: WRAPPED_START + id });
+    }));
+  });
+  const signal = new AbortController().signal;
+  const first = await readWrapped("entropy", evm, signal, end);
+  assert.equal(first.next.edge, WRAPPED_START + 15992);
+  const second = await readWrapped("entropy", evm, signal, end, first.next);
+  const scan = mergeBatches([first, second]);
+  assert.deepEqual(scan.days, [day(0, "32998", 16499)]);
+  assert.deepEqual(scan.hyperliquidVolumes, { native: "0", io: "2", xyz: "32996" });
+  assert.equal(scan.status, "complete");
+});
+
+test("BULK resumes with an inclusive slot bound and preserves unknown coverage", async t => {
+  const row = (slot, sequence) => ({ slot, sequence, timestamp: String(BigInt(WRAPPED_START + slot) * 1000000n),
+    symbol: "ETH-USD", isBuy: true, amount: "1", price: "20", fee: -3.24e-6 });
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    const { cursor, endSlot } = JSON.parse(init.body);
+    if (endSlot) return Response.json({ data: [row(endSlot, 1), row(endSlot, 2)], page: { hasMore: false, coverage: "complete" } });
+    const slot = Number(cursor || 10);
+    return Response.json({ data: [row(slot, 1)], page: { hasMore: true, coverage: "unknown", nextCursor: String(slot - 1) } });
+  });
+  const signal = new AbortController().signal;
+  const first = await readWrapped("bulk", solana, signal, WRAPPED_END);
+  assert.equal(first.next.edge, 7);
+  const last = await readWrapped("bulk", solana, signal, WRAPPED_END, first.next);
+  const scan = mergeBatches([first, last]);
+  assert.equal(scan.status, "partial");
+  assert.equal(scan.feesPaid, "0.0000162");
+  assert.deepEqual(scan.days, [day(0, "100", 5)]);
+});
+
+test("a cursor loop cannot duplicate a batch, progress counts the wallet once", async t => {
+  const data = continuing({ project: "txflow", status: "complete", days: [day(0, "15")] },
+    { asOf: WRAPPED_START + 10, edge: WRAPPED_START + 8 });
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json(data));
+  const progress = [];
+  const [{ scan }] = await scanWallets([evm], ["txflow"], new AbortController().signal, done => progress.push(done));
+  assert.deepEqual(scan.days, [day(0, "15")]);
+  assert.equal(scan.status, "partial");
+  assert.deepEqual(progress, [0, 1]);
+  assert.equal(mock.mock.calls.length, 2);
+  assert.equal(validCursor("arcus", { account: 10, edge: WRAPPED_START * 1000, asOf: WRAPPED_START }, WRAPPED_END), false);
+  assert.equal(validCursor("entropy", { edge: WRAPPED_START - 1, asOf: WRAPPED_START }, WRAPPED_END), false);
+});
+
+test("the Wrapped route forwards exchange backoff and rejects out-of-year resume points before fetching", async t => {
+  const request = cursor => new Request("http://localhost/api/wrapped", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: evm, project: "arcus", cursor }) });
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "Retry-After": "22" } }));
+  assert.equal((await POST(request({ asOf: WRAPPED_END, account: 0, edge: WRAPPED_END * 1000 }))).status, 400);
+  assert.equal(mock.mock.calls.length, 0);
+  const response = await POST(request());
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("Retry-After"), "22");
+  assert.equal(mock.mock.calls.length, 1);
+});
+
+test("cancelling an exchange backoff stops the scan immediately", async t => {
+  const controller = new AbortController();
+  const mock = t.mock.method(globalThis, "fetch", async () => {
+    setImmediate(() => controller.abort());
+    return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+  });
+  await assert.rejects(scanWallets([evm], ["txflow"], controller.signal, () => {}), { name: "AbortError" });
+  assert.equal(mock.mock.calls.length, 1);
 });
 
 test("only matching wallet types reach each project, failed calls preserve other results", async t => {

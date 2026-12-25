@@ -69,7 +69,7 @@ function Header({ snow, toggleSnow }: { snow: boolean; toggleSnow: () => void })
       <p>The summary chart shows separate volumes for native Hyperliquid perpetuals, Entropy IO (io:) and trade.xyz (xyz:). The Hyperliquid card and Breakdown show the combined volume. Each fill counts once. Spot and other deployments are excluded.</p>
       <p>Hyperliquid can limit the available history. A dash means we found no fills for that group in the available records.</p>
       <h3>Lighter and Lighter RH</h3>
-      <p>Lighter covers Lighter Core. Lighter RH covers Lighter on Robinhood Chain. Select both to check the same address on each exchange. Each scan covers up to 25,000 perpetual orders across the main account and personal subaccounts.</p>
+      <p>Lighter covers Lighter Core. Lighter RH covers Lighter on Robinhood Chain. Select both to check the same address on each exchange.</p>
       <h3>Fees and most traded tokens</h3>
       <p>Fees paid include positive execution fees in USD and USDC before rebates. Funding and other currencies are excluded.</p>
       <p>Most traded is the token with the highest USD volume across the selected wallets. Breakdown shows up to three tokens ranked by volume. Ties are sorted alphabetically. Each share uses the full recorded volume for that project, including other tokens.</p>

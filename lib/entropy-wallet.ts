@@ -8,7 +8,7 @@ export type EntropyPeriod = keyof typeof ENTROPY_PERIODS;
 export type EntropySettings = { address: string; period: EntropyPeriod; scope: EntropyScope };
 export const ENTROPY_DEFAULTS: EntropySettings = { address: "", period: "ALL", scope: "io" };
 export type EntropyFill = TxFill & { builderFee: string; price?: string };
-export type EntropyScan<T> = TxScan<T> & { rawCount: number; ignored: number; firstTime: number | null; retentionLimited: boolean };
+export type EntropyScan<T> = TxScan<T> & { rawCount: number; ignored: number; firstTime: number | null; retentionLimited: boolean; resumeFrom?: number };
 export type EntropyReport = {
   version: 3; address: string; dex: EntropyScope; scope: EntropyScope; period: EntropyPeriod; fetchedAt: string;
   range: { from: string | null; to: string }; scan: Omit<EntropyScan<EntropyFill>, "rows">;
@@ -90,15 +90,22 @@ export function normalizeHyperliquidPerpFunding(value: unknown): TxFunding | nul
 /** Paginate the unfiltered account feed. Other DEX fills still advance its cursor. */
 export async function collectEntropyHistory<T extends { key: string; time: number }>(
   fetchPage: (startTime: number) => Promise<unknown>, normalize: (value: unknown) => T | null,
-  options: { to: number; limit: number; maxPages: number; kind: "fills" | "funding" },
+  options: { from?: number; to: number; limit: number; maxPages: number; kind: "fills" | "funding" },
 ): Promise<EntropyScan<T>> {
   const rows: T[] = [], seen = new Map<string, string>();
-  let pages = 0, cursor = 0, rawCount = 0, ignored = 0, firstTime: number | null = null;
+  let pages = 0, cursor = options.from ?? 0, rawCount = 0, ignored = 0, firstTime: number | null = null;
   const finish = (status: TxScan<T>["status"], warning?: string): EntropyScan<T> => ({ rows, pages, rawCount, ignored, firstTime,
     retentionLimited: options.kind === "fills" && rawCount >= 10_000, status, warnings: warning ? [warning] : [] });
   try {
     while (pages < options.maxPages) {
-      const page = await fetchPage(cursor);
+      let page;
+      try { page = await fetchPage(cursor); }
+      catch (error) {
+        if (options.from !== undefined && cursor > options.from) {
+          return { ...finish("partial", "History request interrupted."), resumeFrom: cursor };
+        }
+        throw error;
+      }
       if (!Array.isArray(page) || page.length > options.limit) throw new Error("Unexpected history page.");
       const staged: { key: string; signature: string; time: number; row: T | null }[] = [];
       const pageSeen = new Map<string, string>();
@@ -124,7 +131,8 @@ export async function collectEntropyHistory<T extends { key: string; time: numbe
       if (lastTime <= cursor) return finish("partial", "Too many history entries share a timestamp. The API cursor cannot advance safely; some executions may be missing.");
       cursor = lastTime; // Inclusive boundary: deduplicate rather than skip same-millisecond executions.
     }
-    return finish("partial", "The history scan limit was reached. Totals cover loaded executions only.");
+    return { ...finish("partial", "The history scan limit was reached. Totals cover loaded executions only."),
+      ...(options.from !== undefined && { resumeFrom: cursor }) };
   } catch (cause) {
     return finish(pages ? "partial" : "unavailable", cause instanceof Error ? cause.message : "History could not be loaded.");
   }

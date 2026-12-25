@@ -11,6 +11,18 @@ const scan=(rows,patch={})=>({rows,pages:1,status:'complete',exhausted:true,cove
 const page=(rows,patch={})=>({data:rows,page:{hasMore:false,nextCursor:null,coverage:'complete',...patch}});
 const account=(positions=[])=>({positions,subaccounts:[],margin:'1000'});
 
+test("BULK accepts exact exponent notation in a page of otherwise ordinary executions", async () => {
+  const rows = [raw(), raw({ sequence: "5", fee: "-3.24e-6", takerFee: "-0.00000324", amount: "1E-8", price: "4.912345678912345678e+4" })];
+  const result = await collectBulkHistory(async () => page(rows), row => normalizeBulkFill(row, user));
+  assert.equal(result.status, "complete");
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[1].fee, "0.00000324");
+  assert.equal(result.rows[1].notional, "0.000491234567891235");
+  for (const fee of ["1e100000", "1e-", "NaN", "1E999"]) {
+    assert.throws(() => normalizeBulkFill(raw({ fee, takerFee: fee }), user));
+  }
+});
+
 test('Solana account validation is case-sensitive and checks decoded length',()=>{
   assert.equal(isBulkAddress(user),true);assert.equal(isBulkAddress(other),true);
   for(const value of ['0x9ac26d73b0a6db219dd61a660c5e7ce94f6796db','0'.repeat(44),'1'.repeat(31),'1'.repeat(33),'z'.repeat(44)])assert.equal(isBulkAddress(value),false);

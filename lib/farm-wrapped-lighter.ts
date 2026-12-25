@@ -1,6 +1,9 @@
 import { parse } from "lossless-json";
 import { tradingActivity, WRAPPED_START, type WrappedFill, type WrappedScan } from "./farm-wrapped";
 import { txAtoms, txRecord, txUsd } from "./txflow-wallet";
+import { archivedRH } from "./lighter-rh-history";
+import { mergeBatches } from "./wrapped-batches";
+import { wrappedFetch } from "./wrapped-fetch";
 
 // Each deployment has its own account indexes, trade IDs and cursor space.
 const hosts = {
@@ -59,13 +62,16 @@ export async function readLighter(
   project: keyof typeof hosts, address: string, to: number, signal: AbortSignal,
 ): Promise<WrappedScan> {
   const fills: WrappedFill[] = [];
+  const archives: WrappedScan[] = [];
   const accounts = new Set<string>();
   const seen = new Set<string>();
   let partial = false;
   let detailPages = 15;
+  const result = () => mergeBatches([...archives, tradingActivity(project, fills, to,
+    !partial ? "complete" : fills.length || archives.length ? "partial" : "unavailable")]);
 
   async function request(path: "accountsByL1Address" | "aggregatedTrades" | "trades", query: URLSearchParams): Promise<Record<string, unknown>> {
-    const response = await fetch(hosts[project] + "/api/v1/" + path + "?" + query, {
+    const response = await wrappedFetch(hosts[project] + "/api/v1/" + path + "?" + query, {
       cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     const data = txRecord(parse(await response.text(), null, { parseNumber: value => value }));
@@ -78,7 +84,8 @@ export async function readLighter(
 
   // An order spanning midnight cannot be assigned to one trading day. Retrieve
   // only its fills, filtered to the same market, trade type and maker/taker role.
-  async function splitOrder(row: Record<string, unknown>, index: string, expected: number) {
+  async function splitOrder(row: Record<string, unknown>, index: string, from: number, expected: number) {
+    const staged: WrappedFill[] = [];
     const role = row.role;
     if (role !== "maker" && role !== "taker") throw new Error("Unknown Lighter role.");
     const query = new URLSearchParams({
@@ -102,12 +109,12 @@ export async function readLighter(
           (trade[side + "_id_str"] ?? trade[side + "_id"]) !== row.order_id) throw new Error("Unexpected Lighter fill.");
         ids.add(id);
         const time = timestamp(trade.timestamp);
-        if (time < WRAPPED_START || time > to) continue;
+        if (time < from || time > to) continue;
         // Unlike the aggregate's USD fees, individual fill fees are rates
         // in millionths of notional (100 = 1 bp). Zero rates are omitted.
         const rate = feeRate(trade[role + "_fee"]), integrator = feeRate(trade["integrator_" + role + "_fee"]);
         const volume = amount(trade);
-        fills.push({ time, market: String(row.market_symbol), notional: txUsd(volume),
+        staged.push({ time, market: String(row.market_symbol), notional: txUsd(volume),
           fee: txUsd(volume * (positive(rate) + positive(integrator)) / BigInt(1_000_000)), feeToken: "USD",
           position: row.fee_asset_id === "3" ? positionStep(index + ":" + row.market_id, side === "ask", trade.size,
             trade[role + "_position_size_before"], id, id, volume * (rate + integrator) / BigInt(1_000_000)) : undefined });
@@ -116,22 +123,31 @@ export async function readLighter(
       if (!cursor || !data.trades.length) break;
       query.set("cursor", cursor);
     }
-    if (ids.size !== expected) partial = true;
+    return { staged, complete: ids.size === expected };
   }
 
-  async function addOrder(row: Record<string, unknown>, index: string) {
+  async function addOrder(row: Record<string, unknown>, index: string, from: number) {
     if (row.market_kind === "spot" || row.market_kind === "bo") return;
     if (row.account_index !== index || row.market_kind !== "perps") throw new Error("Unexpected Lighter order.");
     const first = timestamp(row.first_timestamp), last = timestamp(row.last_timestamp);
     const count = Number(row.fill_count);
     if (last < first || !Number.isSafeInteger(count) || count < 1) throw new Error("Invalid Lighter order.");
-    if (last < WRAPPED_START || first > to) return;
+    if (last < from || first > to) return;
     // A single order can have separate maker and taker groups. Use the
     // execution range, not the order ID, to remove overlapping page entries.
-    const key = [row.market_id, row.first_trade_id, row.last_trade_id].map(identifier).join(":");
+    const key = [index, row.market_id, row.first_trade_id, row.last_trade_id].map(identifier).join(":");
     if (seen.has(key)) return;
     seen.add(key);
-    if (utcDay(first) !== utcDay(last) || last > to) return splitOrder(row, index, count);
+    if (utcDay(first) !== utcDay(last) || last > to) {
+      const details = await splitOrder(row, index, from, count).catch(() => null);
+      if (!details?.complete) partial = true;
+      if (details?.complete || first < from || last > to) {
+        if (details) fills.push(...details.staged);
+        return;
+      }
+      // If the entire order is in scope, retain its exact total once even
+      // when the exchange can no longer split its executions by UTC day.
+    }
     const fee = txAtoms(row.fee), integrator = txAtoms(row.integrator_fee ?? "0");
     fills.push({
       time: first, fillCount: count, market: String(row.market_symbol), notional: txUsd(amount(row)),
@@ -164,27 +180,41 @@ export async function readLighter(
     }
 
     // Visit every account before fetching a second page for any one of them.
-    const queue = [...accounts].map(index => ({ index, cursor: "", cursors: new Set<string>() }));
+    const queue: { index: string; from: number; cursor: string; cursors: Set<string>; groups: number }[] = [];
+    for (const index of accounts) {
+      let from = WRAPPED_START;
+      if (project === "lighter-rh") {
+        const archive = await archivedRH(index, to).catch(() => { partial = true; return null; });
+        if (archive) {
+          archives.push(archive.scan);
+          from = archive.from;
+        }
+      }
+      if (from <= to) queue.push({ index, from, cursor: "", cursors: new Set<string>(), groups: 0 });
+    }
     for (let page = 0; queue.length && page < maxOrderPages; page++) {
       const account = queue.shift()!;
       const query = new URLSearchParams({
         account_index: account.index, market_type: "perp", limit: String(ordersPerPage),
-        start_timestamp: String(WRAPPED_START), end_timestamp: String(to + 1),
+        start_timestamp: String(account.from), end_timestamp: String(to + 1),
       });
       if (account.cursor) query.set("cursor", account.cursor);
-      const data = await request("aggregatedTrades", query);
-      if (!Array.isArray(data.trades)) throw new Error("Invalid Lighter page.");
+      const data = await request("aggregatedTrades", query).catch(() => null);
+      if (!data || !Array.isArray(data.trades)) { partial = true; continue; }
+      account.groups += data.trades.length;
       for (const entry of data.trades) {
-        try { await addOrder(txRecord(entry), account.index); }
+        try { await addOrder(txRecord(entry), account.index, account.from); }
         catch { partial = true; }
       }
       account.cursor = nextCursor(data.next_cursor, account.cursors);
       if (account.cursor && data.trades.length) queue.push(account);
-      else if (account.cursor) partial = true;
+      // The recent feed can return no cursor after ~3,000 groups even
+      // though the public archive contains earlier trades.
+      else if (account.cursor || account.groups >= 3000) partial = true;
     }
     if (queue.length) partial = true;
   } catch {
-    return tradingActivity(project, fills, to, fills.length ? "partial" : "unavailable");
+    partial = true;
   }
-  return tradingActivity(project, fills, to, partial ? "partial" : "complete");
+  return result();
 }

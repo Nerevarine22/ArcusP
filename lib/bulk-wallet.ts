@@ -53,8 +53,17 @@ export function bulkTimestamp(value: unknown): number {
   return Number(millis);
 }
 function amount(value: unknown) {
-  if (typeof value !== "string" || value.length > 100 || !/^-?\d+(\.\d+)?$/.test(value)) throw new Error("Invalid BULK amount.");
-  return txUsd(txAtoms(value));
+  if (typeof value !== "string" || value.length > 100) throw new Error("Invalid BULK amount.");
+  if (!/[eE]/.test(value)) return txUsd(txAtoms(value));
+  // lossless-json preserves the wire notation, including fractional fees like
+  // 3.24e-6. Shift the decimal point without rounding through a JS float.
+  const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d{1,3})$/.exec(value);
+  if (!match || Math.abs(Number(match[4])) > 96) throw new Error("Invalid BULK amount.");
+  const [, sign, whole, fraction = "", exponent] = match;
+  const digits = whole + fraction, point = whole.length + Number(exponent);
+  const expanded = point <= 0 ? "0." + "0".repeat(-point) + digits
+    : point >= digits.length ? digits.padEnd(point, "0") : digits.slice(0, point) + "." + digits.slice(point);
+  return txUsd(txAtoms(sign + expanded));
 }
 function symbol(value: unknown) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,80}$/.test(value)) throw new Error("Invalid BULK market.");
